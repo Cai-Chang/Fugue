@@ -73,16 +73,16 @@ function renderJobs(){
   if(!project.jobs.length){container.innerHTML='<p class="hint jobs-empty">生成的音乐和谱面试听会保存在这里。</p>';return}
   container.querySelector('.jobs-empty')?.remove();const ids=new Set(project.jobs.map(j=>j.id));container.querySelectorAll('[data-job-id]').forEach(r=>{if(!ids.has(r.dataset.jobId))r.remove()});
   project.jobs.forEach((job,index)=>{
-    const signature=JSON.stringify([job.type,job.state,job.asset_id,job.error,job.outputs,job.mode_label]);
+    const signature=JSON.stringify([job.type,job.state,job.asset_id,job.error,job.outputs?.filter(o=>o.role!=='mp3'),job.mode_label]);
     let row=container.querySelector(`[data-job-id="${CSS.escape(job.id)}"]`);
     if(!row||row.dataset.signature!==signature){
       const replacement=document.createElement('div');replacement.className='job';replacement.dataset.jobId=job.id;replacement.dataset.signature=signature;
       const title=job.type==='generate_yue2'?(job.mode_label||'YuE2 按谱歌曲'):(job.type==='preview'?'曲谱旋律试听':'AI 音乐生成');
       replacement.innerHTML=`<div><div class="job-title">${escapeHtml(title)} · ${escapeHtml(jobLabels[job.state]||job.state)}</div><div class="job-time">${new Date(job.created*1000).toLocaleString()}</div></div><div class="job-content">${job.asset_id?`<audio controls preload="none" src="/api/v1/assets/${encodeURIComponent(job.asset_id)}/download"></audio>`:''}<div class="job-stage"></div><div class="job-progress"></div>${job.error?`<div class="error">${escapeHtml(job.error)}</div>`:''}</div><div class="job-actions"></div>`;
       const actions=replacement.querySelector('.job-actions');
-      if(job.asset_id){const a=document.createElement('a');a.href='/api/v1/assets/'+encodeURIComponent(job.asset_id)+'/download';a.textContent='下载 WAV';actions.append(a)}
+      if(job.asset_id){const downloads=document.createElement('div');downloads.className='audio-downloads';const mp3=document.createElement('a');mp3.href='/api/v1/assets/'+encodeURIComponent(job.asset_id)+'/download?format=mp3';mp3.textContent='下载MP3';mp3.className='download-mp3';mp3.title='256 kbps · 历史歌曲首次下载时自动转换并缓存';const wav=document.createElement('a');wav.href='/api/v1/assets/'+encodeURIComponent(job.asset_id)+'/download';wav.textContent='下载原始WAV';wav.className='download-wav';downloads.append(mp3,wav);actions.append(downloads)}
       if(['queued','running'].includes(job.state)){const b=document.createElement('button');b.className='quiet';b.textContent='取消';b.onclick=()=>run(async()=>{b.disabled=true;try{await api('/jobs/'+job.id+'/cancel',{method:'POST'});await refreshJobs()}finally{b.disabled=false}});actions.append(b)}
-      if(job.type==='generate_yue2'){const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='生成文件';details.append(summary);for(const output of job.outputs||[]){if(output.role==='mix')continue;const a=document.createElement('a');a.href='/api/v1/assets/'+encodeURIComponent(output.id)+'/download';a.textContent=output.name;details.append(a)}if(details.children.length>1)actions.append(details)}
+      if(job.type==='generate_yue2'){const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='生成文件';details.append(summary);for(const output of job.outputs||[]){if(['mix','mp3'].includes(output.role))continue;const a=document.createElement('a');a.href='/api/v1/assets/'+encodeURIComponent(output.id)+'/download';a.textContent=output.name;details.append(a)}if(details.children.length>1)actions.append(details)}
       if(['failed','canceled'].includes(job.state)){const b=document.createElement('button');b.className='quiet';b.textContent='重新生成';b.onclick=()=>run(async()=>{b.disabled=true;try{await api('/jobs/'+job.id+'/retry',{method:'POST'});await refreshJobs()}finally{b.disabled=false}});actions.append(b)}
       if(!['queued','running'].includes(job.state)){const b=document.createElement('button');b.className='quiet delete-job';b.textContent='删除记录';b.dataset.deleteJob=job.id;b.onclick=()=>run(async()=>{if(!confirm('将这条生成记录移入记录回收站？音频文件保留，可恢复。'))return;b.disabled=true;try{await api('/jobs/'+job.id,{method:'DELETE'});await refreshJobs();toast('记录已移入回收站，音频保留')}finally{b.disabled=false}});actions.append(b)}
       if(row)row.replaceWith(replacement);else container.insertBefore(replacement,container.children[index]||null);row=replacement;
@@ -160,3 +160,9 @@ async function loadGenrePresets(){const response=await fetch('/style-presets.jso
 boot().catch(()=>{});
 
 $('showJobTrash').onclick=()=>run(showJobTrash);$('closeJobTrash').onclick=()=>$('jobTrashDialog').close();
+
+const loginMotionPreference=window.matchMedia('(prefers-reduced-motion: reduce)');
+function setLoginMotion(paused,explicit=false){$('login').dataset.motion=paused?'paused':'running';if(explicit)$('login').dataset.motionOverride='true';$('toggleLoginMotion').setAttribute('aria-pressed',String(!paused));$('loginMotionLabel').textContent=paused?'开启动效':'暂停动效'}
+setLoginMotion(loginMotionPreference.matches);
+$('toggleLoginMotion').onclick=()=>setLoginMotion($('login').dataset.motion!=='paused',true);
+loginMotionPreference.addEventListener('change',e=>{if(!$('login').dataset.motionOverride)setLoginMotion(e.matches)});

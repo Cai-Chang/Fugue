@@ -119,3 +119,15 @@ python3 -m venv .venv-yue2
 音乐生成使用 [YuE2](https://github.com/multimodal-art-projection/YuE) 与ACE-Step；界面视觉参考 [Creative Tim UI](https://github.com/creativetimofficial/ui)。第三方源码、模型和生成内容的使用条件分别遵循各自许可。当前YuE2接入配置为非商业研究模式，商用须取得相应模型授权。
 
 本次源码发布不包含私人原稿歌词、音频、账户数据库、密码、模型权重、服务器凭据和历史一次性实验交付文件。本项目尚未指定独立许可证，不能将第三方组件的许可证视为整个项目的授权。
+
+## 全屏音乐登录页
+
+登录与注册使用全屏分层音乐场景和居中悬浮卡片；完整SVG音符、前后景谱线、光晕与声波提供缓慢动效。右上角可暂停或恢复，遵循系统减少动画偏好并支持用户明确开启。四种屏幕尺寸经过浏览器验证；账号接口、项目权限和模型推理保持原有行为。
+
+## MP3与原始WAV双下载
+
+生成记录同时提供下载MP3和下载原始WAV。新生成的ACE-Step、YuE2与旋律试听在原始音频完成后自动尝试生成MP3；历史音频首次请求MP3时转换并缓存。MP3采用FFmpeg/libmp3lame、256 kbps，CPU转换，原始WAV不覆盖；MP3转换失败不会触发重新生成音乐，仍可下载原始WAV。
+
+服务器需要安装含libmp3lame编码器的FFmpeg（Ubuntu/Debian可用sudo apt-get install ffmpeg），也可通过进程环境变量FFMPEG_BINARY指定程序路径。转换使用临时文件后原子替换，同一音频复用缓存，最多同时执行两次转换。新增asset_derivatives映射，并复用job_assets的mp3角色。下载前后均验证项目权限。
+
+GET /api/v1/assets/{aid}/download默认下载原文件，附加?format=mp3获取MP3，不改变旧下载地址。29项测试覆盖历史格式导出、缓存、并发、权限和失败后原始文件可用性；真实原生歌曲导出与ffprobe验证通过。界面验收使用无账号数据的模拟响应，真实下载另在服务器内验证。

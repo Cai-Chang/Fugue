@@ -5,6 +5,7 @@ import json
 import logging
 import os
 from pathlib import Path
+from typing import Literal
 import secrets
 import sqlite3
 import time
@@ -54,6 +55,7 @@ def initialize():
         CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),type TEXT NOT NULL,state TEXT NOT NULL,stage TEXT NOT NULL,input TEXT NOT NULL,upstream_id TEXT,asset_id TEXT,error TEXT,created REAL NOT NULL,updated REAL NOT NULL,cancel INTEGER DEFAULT 0,idem TEXT UNIQUE);
         CREATE INDEX IF NOT EXISTS job_queue ON jobs(state,created);
         CREATE TABLE IF NOT EXISTS job_assets(job_id TEXT REFERENCES jobs(id),asset_id TEXT REFERENCES assets(id),role TEXT NOT NULL,PRIMARY KEY(job_id,role));
+        CREATE TABLE IF NOT EXISTS asset_derivatives(source_id TEXT REFERENCES assets(id),format TEXT NOT NULL,asset_id TEXT REFERENCES assets(id),PRIMARY KEY(source_id,format));
         CREATE TABLE IF NOT EXISTS deleted_jobs(job_id TEXT PRIMARY KEY REFERENCES jobs(id),deleted REAL NOT NULL);
         ''')
         if 'submission_started' not in [row['name'] for row in con.execute('PRAGMA table_info(jobs)')]:
@@ -176,6 +178,9 @@ async def execute_job(job):
         aid=identifier()
         con.execute('INSERT INTO assets VALUES (?,?,?,?,?,?)',(aid,job['project_id'],('旋律试听' if job['type']=='preview' else 'AI 音乐')+'.wav',str(output),'audio',time.time()))
         con.execute("UPDATE jobs SET state='succeeded',stage='已完成',asset_id=?,updated=? WHERE id=?",(aid,time.time(),jid))
+    from .audio_exports import ensure_mp3
+    try:await ensure_mp3(aid)
+    except Exception:LOG.warning('MP3 export unavailable for asset %s; original WAV retained',aid,exc_info=True)
 
 async def worker():
     while True:
@@ -527,10 +532,15 @@ def retry(jid:str):
     return {'id':new}
 
 @app.get('/api/v1/assets/{aid}/download',dependencies=[Depends(require_session)])
-def download(aid:str):
+async def download(aid:str,format:Literal['original','mp3']='original'):
     with db() as con: row=con.execute('SELECT * FROM assets WHERE id=?',(aid,)).fetchone()
     if not row or not Path(row['path']).is_file(): raise HTTPException(404,'文件不存在')
     project_exists(row['project_id'])
+    if format=='mp3':
+        from .audio_exports import ensure_mp3
+        row=await ensure_mp3(aid)
+        project_exists(row['project_id'])
+        return FileResponse(row['path'],filename=row['name'],media_type='audio/mpeg')
     return FileResponse(row['path'],filename=row['name'])
 
 class Yue2ScoreRequest(BaseModel):

@@ -73,3 +73,7 @@ async def execute(job):
         if role=='mix':primary=aid
     stage='YuE2 音频已生成，待试听；检测到生成被截断，不能作为完整歌曲' if any(complete['truncated'].values()) else 'YuE2 已生成，待人工检查唱词、旋律和自然度'
     update_job(jid,state='needs_review',stage=stage,asset_id=primary)
+    from .audio_exports import ensure_mp3
+    from .main import LOG
+    try:await ensure_mp3(primary)
+    except Exception:LOG.warning('MP3 export unavailable for asset %s; original WAV retained',primary,exc_info=True)
