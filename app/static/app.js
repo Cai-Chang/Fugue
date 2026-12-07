@@ -37,7 +37,7 @@ async function openProject(id){
   $('projectTitle').textContent=project.name;$('empty').hidden=true;$('editor').hidden=false;
   $('versions').innerHTML=project.versions.map((v,i)=>`<option value="${v.id}">版本 ${project.versions.length-i}${v.confirmed?' · 已确认':''} · ${escapeHtml(v.content.octave_basis||'')} · ${v.content.bpm} BPM · ${new Date(v.created*1000).toLocaleTimeString()}</option>`).join('');
   if(project.versions.length)loadVersion(project.versions[0]);
-  else{score={schema_version:1,ppq:480,bpm:72,key:'C Major',meter:[4,4],notes:[],chords:[],sections:[],issues:[],lyrics:''};versionId=null;renderScore();$('lyrics').value=''}
+  else{score={schema_version:1,ppq:480,bpm:72,key:'C Major',meter:[4,4],notes:[],chords:[],sections:[],issues:[],lyrics:''};versionId=null;renderScore();$('lyrics').value='';$('songTitle').value=''}
   const previous=$('reference').value;
   $('reference').innerHTML='<option value="">从歌词生成</option>'+project.assets.filter(a=>a.kind==='reference').map(a=>`<option value="${a.id}">${escapeHtml(a.name)}</option>`).join('');
   if(project.assets.some(a=>a.id===previous))$('reference').value=previous;
@@ -46,7 +46,7 @@ async function openProject(id){
   renderJobs();await loadProjects();
   if(changed){$('abcScore').value='';abcInspection=null}updateEngine();
 }
-function loadVersion(version){versionId=version.id;score=structuredClone(version.content);$('lyrics').value=score.lyrics||'';$('bpm').value=score.bpm;$('key').value=score.key||'C Major';$('saveState').textContent=version.confirmed?'已确认版本':'草稿版本';renderScore()}
+function loadVersion(version){versionId=version.id;score=structuredClone(version.content);$('songTitle').value=score.title||'';$('lyrics').value=score.lyrics||'';$('bpm').value=score.bpm;$('key').value=score.key||'C Major';$('saveState').textContent=version.confirmed?'已确认版本':'草稿版本';renderScore()}
 function renderScore(){
   $('scoreJson').value=JSON.stringify(score,null,2);
   const end=Math.max(0,...score.notes.map(n=>n.start_tick+n.duration_tick));
@@ -62,7 +62,7 @@ function renderScore(){
 }
 async function save(confirm=false){
   if(!selected)throw Error('请先创建项目');
-  score.lyrics=$('lyrics').value;score.bpm=Number($('bpm').value);score.key=$('key').value;
+  score.title=$('songTitle').value.trim();score.lyrics=$('lyrics').value;score.bpm=Number($('bpm').value);score.key=$('key').value;
   const result=await api('/projects/'+selected+'/score-versions',{method:'POST',body:{content:score,confirm}});
   versionId=result.id;await openProject(selected);toast(confirm?'已保存确认版本':'已保存新版本');return result.id;
 }
@@ -73,12 +73,13 @@ function renderJobs(){
   if(!project.jobs.length){container.innerHTML='<p class="hint jobs-empty">生成的音乐和谱面试听会保存在这里。</p>';return}
   container.querySelector('.jobs-empty')?.remove();const ids=new Set(project.jobs.map(j=>j.id));container.querySelectorAll('[data-job-id]').forEach(r=>{if(!ids.has(r.dataset.jobId))r.remove()});
   project.jobs.forEach((job,index)=>{
-    const signature=JSON.stringify([job.type,job.state,job.asset_id,job.error,job.outputs?.filter(o=>o.role!=='mp3'),job.mode_label]);
+    const signature=JSON.stringify([job.type,job.state,job.asset_id,job.error,job.outputs?.filter(o=>o.role!=='mp3'),job.mode_label,job.song_title]);
     let row=container.querySelector(`[data-job-id="${CSS.escape(job.id)}"]`);
     if(!row||row.dataset.signature!==signature){
       const replacement=document.createElement('div');replacement.className='job';replacement.dataset.jobId=job.id;replacement.dataset.signature=signature;
-      const title=job.type==='generate_yue2'?(job.mode_label||'YuE2 按谱歌曲'):(job.type==='preview'?'曲谱旋律试听':'AI 音乐生成');
-      replacement.innerHTML=`<div><div class="job-title">${escapeHtml(title)} · ${escapeHtml(jobLabels[job.state]||job.state)}</div><div class="job-time">${new Date(job.created*1000).toLocaleString()}</div></div><div class="job-content">${job.asset_id?`<audio controls preload="none" src="/api/v1/assets/${encodeURIComponent(job.asset_id)}/download"></audio>`:''}<div class="job-stage"></div><div class="job-progress"></div>${job.error?`<div class="error">${escapeHtml(job.error)}</div>`:''}</div><div class="job-actions"></div>`;
+      const modeTitle=job.type==='generate_yue2'?(job.mode_label||'YuE2 按谱歌曲'):(job.type==='preview'?'曲谱旋律试听':'AI 音乐生成');
+      const title=job.song_title||modeTitle;
+      replacement.innerHTML=`<div><div class="job-title">${escapeHtml(title)} · ${escapeHtml(jobLabels[job.state]||job.state)}</div><div class="job-time">${job.song_title?escapeHtml(modeTitle)+'<br>':''}${new Date(job.created*1000).toLocaleString()}</div></div><div class="job-content">${job.asset_id?`<audio controls preload="none" src="/api/v1/assets/${encodeURIComponent(job.asset_id)}/download"></audio>`:''}<div class="job-stage"></div><div class="job-progress"></div>${job.error?`<div class="error">${escapeHtml(job.error)}</div>`:''}</div><div class="job-actions"></div>`;
       const actions=replacement.querySelector('.job-actions');
       if(job.asset_id){const downloads=document.createElement('div');downloads.className='audio-downloads';const mp3=document.createElement('a');mp3.href='/api/v1/assets/'+encodeURIComponent(job.asset_id)+'/download?format=mp3';mp3.textContent='下载MP3';mp3.className='download-mp3';mp3.title='256 kbps · 历史歌曲首次下载时自动转换并缓存';const wav=document.createElement('a');wav.href='/api/v1/assets/'+encodeURIComponent(job.asset_id)+'/download';wav.textContent='下载原始WAV';wav.className='download-wav';downloads.append(mp3,wav);actions.append(downloads)}
       if(['queued','running'].includes(job.state)){const b=document.createElement('button');b.className='quiet';b.textContent='取消';b.onclick=()=>run(async()=>{b.disabled=true;try{await api('/jobs/'+job.id+'/cancel',{method:'POST'});await refreshJobs()}finally{b.disabled=false}});actions.append(b)}
@@ -105,7 +106,7 @@ async function submit(type){
   }
   const vid=await save(false);
   $('abcScore').value=abc;
-  const result=await api('/jobs',{method:'POST',headers:{'Idempotency-Key':crypto.randomUUID?.()||String(Date.now())+Math.random()},body:{project_id:selected,type,score_version_id:vid,prompt:$('prompt').value,lyrics:$('lyrics').value,bpm:Number($('bpm').value),key:$('key').value,duration:type==='generate_yue2'?(isPure()?240:Math.max(10,abcInspection?.seconds||10)):Number($('duration').value),seed:Number($('seed').value),reference_asset_id:type==='generate_yue2'?null:($('reference').value||null),cover_strength:Number($('strength').value),abc:type==='generate_yue2'&&!isPure()?abc:'',yue2_mode:$('yue2Mode').value}});
+  const result=await api('/jobs',{method:'POST',headers:{'Idempotency-Key':crypto.randomUUID?.()||String(Date.now())+Math.random()},body:{project_id:selected,type,title:$('songTitle').value.trim(),score_version_id:vid,prompt:$('prompt').value,lyrics:$('lyrics').value,bpm:Number($('bpm').value),key:$('key').value,duration:type==='generate_yue2'?(isPure()?240:Math.max(10,abcInspection?.seconds||10)):Number($('duration').value),seed:Number($('seed').value),reference_asset_id:type==='generate_yue2'?null:($('reference').value||null),cover_strength:Number($('strength').value),abc:type==='generate_yue2'&&!isPure()?abc:'',yue2_mode:$('yue2Mode').value}});
   await refreshJobs();toast('任务已加入队列');return result;
 }
 $('save').onclick=()=>run(()=>save());

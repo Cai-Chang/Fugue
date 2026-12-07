@@ -131,3 +131,5 @@ python3 -m venv .venv-yue2
 服务器需要安装含libmp3lame编码器的FFmpeg（Ubuntu/Debian可用sudo apt-get install ffmpeg），也可通过进程环境变量FFMPEG_BINARY指定程序路径。转换使用临时文件后原子替换，同一音频复用缓存，最多同时执行两次转换。新增asset_derivatives映射，并复用job_assets的mp3角色。下载前后均验证项目权限。
 
 GET /api/v1/assets/{aid}/download默认下载原文件，附加?format=mp3获取MP3，不改变旧下载地址。29项测试覆盖历史格式导出、缓存、并发、权限和失败后原始文件可用性；真实原生歌曲导出与ffprobe验证通过。界面验收使用无账号数据的模拟响应，真实下载另在服务器内验证。
+
+歌词助手：支持 DeepSeek 线上 API 和预留本地接口，生成/整理歌词、预览填入及任务歌曲命名；详见 [歌词助手](docs/lyrics-agent.md)。

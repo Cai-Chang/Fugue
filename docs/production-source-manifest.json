@@ -5,17 +5,20 @@
     "app/audio_exports.py": "a32cd70d15e3eecde2839da3268c4404cd448f4dfbf6da407bf64a79a55c43a5",
     "app/document_calibration.py": "4f8e7d14523ef4d41faeb6d731865cc6f9065fdd436f4c1dac965c3e832ec4ef",
     "app/job_progress.py": "b8689f77aaedb818966852c8fd61b602fb72506893b6666f73bc043040f2d9ef",
-    "app/main.py": "ee0a0784bfdba60c588af6f5ef5b665c0ee6e57540bcb1a60795868a82c3f050",
+    "app/main.py": "d97d0186d7384a7ba4e7cea0d4cb684514089ba06a271540da503fb3c24fcd6a",
     "app/phrase_breathing.py": "0b57bde9753fe7de099efc92fdd3b0b5bbc269f52b2c98561881cb82e1101c13",
     "app/score.py": "76bb72611113db87a6abf3b4292429597007308de8660a9fddb7eb27f147c1ab",
     "app/singing_presets.py": "a10e0f41352539860948222479301b89279ff0bfced4089045f8c692e90a5a81",
-    "app/yue2_backend.py": "fd43b87f8c66d194ec62615826c4f162728b93bc9cb896df7ddd2072b8f5ee74",
+    "app/yue2_backend.py": "d3d1bf7cea1d83944b377bec8a351183f47a3529959e24f1bdb9296fb286cc32",
     "app/yue2_request.py": "7a6ae151e8d935ece5b403cfebb5ac5f572ba4301d10310fbc45c77de708eb62",
     "app/yue2_score.py": "468f124efb91bbfa202cf9254da5dc601659bc7a61ca4cc04b4b07939da309e7",
     "app/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
-    "app/static/app.js": "109f5d07da2398bcddb00d324b1362c1ddbb049799fc14947d299908a3dea5c3",
-    "app/static/index.html": "fb0a25b282b02d9969cbd6b7fcb3189e4ff04ba3754c3d3c29e3f9bfc7ecf18a",
+    "app/static/app.js": "92d8d8b26a94158e1b07ba13bf7fdb2c93a929c2f0f93fbe9c6bbf600a5a37b9",
+    "app/static/index.html": "5beaa82f7752d71c815c8c46ec1e2ce58c1bbf1dc930cdf57a30e6ab9b7061be",
     "app/static/style-presets.json": "b1b9b482b3314adcef8b28ef3f16db9d91ae3daf79d0ff1caa3e81710f6fbb72",
-    "app/static/style.css": "f477a76adc6d9f674a921b131d047102cbfb986503436ae6dfa725a75f82d3b8"
+    "app/static/style.css": "b6d15bd6607b746ad77224acecc95ae9c88e4d0acedad2696c64f6d351fc9bbb",
+    "app/lyrics_agent.py": "3ca1a2e9a48ef7b7ed441cd0901b8f23e942cec98699217afc55fc0d42a09cf8",
+    "app/static/lyrics-agent.js": "17ad2fc1357a05bf987934b5758ed083e05605e0c1a0b10638d14bb37145734c",
+    "tests/test_lyrics_agent.py": "b5ba606e213eac68d4ab6b82d8c8ac938dd36071ce99ef43dc99c4c5fb663745"
   }
 }

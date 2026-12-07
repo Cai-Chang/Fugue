@@ -176,7 +176,7 @@ async def execute_job(job):
             output.unlink(missing_ok=True)
             return
         aid=identifier()
-        con.execute('INSERT INTO assets VALUES (?,?,?,?,?,?)',(aid,job['project_id'],('旋律试听' if job['type']=='preview' else 'AI 音乐')+'.wav',str(output),'audio',time.time()))
+        con.execute('INSERT INTO assets VALUES (?,?,?,?,?,?)',(aid,job['project_id'],(data.get('title') or ('旋律试听' if job['type']=='preview' else 'AI 音乐'))+'.wav',str(output),'audio',time.time()))
         con.execute("UPDATE jobs SET state='succeeded',stage='已完成',asset_id=?,updated=? WHERE id=?",(aid,time.time(),jid))
     from .audio_exports import ensure_mp3
     try:await ensure_mp3(aid)
@@ -344,7 +344,9 @@ def project(pid:str):
             from .job_progress import describe
             job['progress']=describe(job,ROOT)
             job['stage']=job['progress'].get('stage',job['stage'])
-            mode=json.loads(job.pop('input')).get('yue2_mode','full')
+            job_input=json.loads(job.pop('input'))
+            job['song_title']=job_input.get('title','')
+            mode=job_input.get('yue2_mode','full')
             job['mode_label']={'lyrics_full':'YuE2 纯歌词自动作曲（A）','lyrics_off':'YuE2 纯歌词直接生成（B）'}.get(mode,'YuE2 按谱歌曲')
             job['outputs']=[dict(r) for r in con.execute('SELECT a.id,a.name,ja.role FROM job_assets ja JOIN assets a ON a.id=ja.asset_id WHERE ja.job_id=?',(job['id'],))]
     return project
@@ -413,6 +415,7 @@ def export_midi(vid:str):
 
 class JobRequest(BaseModel):
     project_id:str
+    title:str=Field(default='',max_length=100)
     type:str=Field(pattern='^(generate_song|generate_yue2|preview)$')
     score_version_id:str|None=None
     prompt:str=Field(default='Mandarin pop ballad, gentle electronic, warm piano, intimate vocal',max_length=4000)
@@ -433,6 +436,12 @@ def submit(body:JobRequest,idempotency_key:str|None=Header(default=None)):
         with db() as con:
             if not con.execute('SELECT id FROM versions WHERE id=? AND project_id=?',(body.score_version_id,body.project_id)).fetchone():raise ValueError('谱面版本不属于当前项目')
     data=body.model_dump()
+    from .lyrics_agent import title_text
+    if not data['title'] and body.score_version_id:
+        with db() as con:
+            version=con.execute('SELECT content FROM versions WHERE id=? AND project_id=?',(body.score_version_id,body.project_id)).fetchone()
+        data['title']=str(json.loads(version['content']).get('title',''))
+    data['title']=title_text(data['title'])
     commit_file=ROOT/'ace-commit.txt'
     data['runtime']={'platform':'0.3.0-fugue','model':'acestep-v15-turbo','ace_commit':commit_file.read_text().strip() if commit_file.exists() else 'unconfigured'}
     if body.type=='generate_yue2':
@@ -632,4 +641,16 @@ def switch_yue2(body:EngineSwitch):
             con.execute("UPDATE jobs SET cancel=1,stage='YuE2已停用，正在停止生成',updated=? WHERE type='generate_yue2' AND state='running'",(time.time(),))
     return capability(ROOT)
 
+from .lyrics_agent import router_for
+app.include_router(router_for(ROOT,require_session,project_exists))
+
+# Pydantic's default validation response includes rejected input values. Never
+# echo a malformed API key back to the browser in an error response.
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
+@app.exception_handler(RequestValidationError)
+async def private_settings_validation(request:Request,exc:RequestValidationError):
+    if request.url.path=='/api/v1/lyrics-agent/settings':
+        return JSONResponse(status_code=422,content={'detail':[{'loc':list(e['loc']),'msg':e['msg'],'type':e['type']} for e in exc.errors()]})
+    return await request_validation_exception_handler(request,exc)
 app.mount('/',StaticFiles(directory=Path(__file__).parent/'static',html=True),name='web')

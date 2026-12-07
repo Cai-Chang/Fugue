@@ -43,3 +43,6 @@ samples/private/
 *.tar.gz
 .DS_Store
 Thumbs.db
+
+# Per-account model credentials
+**/llm-secrets/

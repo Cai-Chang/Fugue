@@ -68,7 +68,8 @@ async def execute(job):
         if path.exists():outputs.append(('abc',path))
     primary=None
     for role,path in outputs:
-        aid=asset_record(job['project_id'],path,path.name,'audio' if path.suffix=='.wav' else 'project')
+        name=(data.get('title')+'.wav') if role=='mix' and data.get('title') else path.name
+        aid=asset_record(job['project_id'],path,name,'audio' if path.suffix=='.wav' else 'project')
         with db() as con:con.execute('INSERT OR REPLACE INTO job_assets VALUES(?,?,?)',(jid,aid,role))
         if role=='mix':primary=aid
     stage='YuE2 音频已生成，待试听；检测到生成被截断，不能作为完整歌曲' if any(complete['truncated'].values()) else 'YuE2 已生成，待人工检查唱词、旋律和自然度'
