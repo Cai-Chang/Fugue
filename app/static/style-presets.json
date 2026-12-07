@@ -1,0 +1,65 @@
+[
+  {
+    "id": "lyrics_demo",
+    "name": "A/B试听版",
+    "description": "原试听提示 · 温暖男声 · 轻电子",
+    "bpm": 88,
+    "prompt": "Mandarin Chinese pop ballad with gentle electronic production, expressive warm resonant male lead singing the provided lyrics. Natural flowing melodic singing within each phrase, audible phrase-ending breaths, lyrical sustained vowels and expressive dynamics. Intimate storytelling verses, rising pre-chorus, uplifting open chorus with a memorable melodic hook. Piano, clean electric guitar, warm bass, live drums and strings, restrained verse arrangement building into a rich full-band chorus. 88 BPM, 4/4, short instrumental intro, concise transitions, target total song length around three to four minutes. Keep all lyric sections in order, no extra repeated chorus; spoken-word delivery only for the final Outro."
+  },
+  {
+    "id": "rock",
+    "name": "摇滚",
+    "description": "电吉他 · 现场鼓 · 有力副歌",
+    "bpm": 112,
+    "prompt": "Mandarin Chinese song with natural expressive lead singing, connected syllables within each phrase and clear phrase-ending breaths. Energetic melodic rock, powerful resonant lead vocal, crunchy electric guitar riffs, warm electric bass, punchy live drums, restrained verses building into an anthemic soaring chorus. 112 BPM, 4/4. Distinct verse and chorus dynamics, complete lyric sections in order, short instrumental intro, polished studio production. Target three to four minutes; do not add extra lyric sections."
+  },
+  {
+    "id": "folk",
+    "name": "民谣",
+    "description": "木吉他 · 温暖叙事 · 轻打击",
+    "bpm": 84,
+    "prompt": "Mandarin Chinese song with natural expressive lead singing, connected syllables within each phrase and clear phrase-ending breaths. Intimate acoustic folk, warm storytelling lead vocal, fingerpicked acoustic guitar, soft upright bass, delicate percussion, organic room ambience, heartfelt melodic chorus. 84 BPM, 4/4. Distinct verse and chorus dynamics, complete lyric sections in order, short instrumental intro, polished studio production. Target three to four minutes; do not add extra lyric sections."
+  },
+  {
+    "id": "pop",
+    "name": "流行",
+    "description": "明亮旋律 · 清晰节奏 · 记忆点",
+    "bpm": 100,
+    "prompt": "Mandarin Chinese song with natural expressive lead singing, connected syllables within each phrase and clear phrase-ending breaths. Contemporary melodic pop, expressive clear lead vocal, memorable chorus hook, bright piano, clean guitars, rounded bass and crisp drums, uplifting chorus. 100 BPM, 4/4. Distinct verse and chorus dynamics, complete lyric sections in order, short instrumental intro, polished studio production. Target three to four minutes; do not add extra lyric sections."
+  },
+  {
+    "id": "rnb",
+    "name": "R&B",
+    "description": "律动贝斯 · 电钢琴 · 丝滑人声",
+    "bpm": 82,
+    "prompt": "Mandarin Chinese song with natural expressive lead singing, connected syllables within each phrase and clear phrase-ending breaths. Soulful contemporary R&B, smooth expressive lead singing, tasteful vocal runs and sustained vowels, syncopated groove, warm Rhodes electric piano, deep bass, tight understated drums and lush backing harmonies. 82 BPM, 4/4. Distinct verse and chorus dynamics, complete lyric sections in order, short instrumental intro, polished studio production. Target three to four minutes; do not add extra lyric sections."
+  },
+  {
+    "id": "ballad",
+    "name": "抒情",
+    "description": "钢琴 · 弦乐 · 情绪递进",
+    "bpm": 76,
+    "prompt": "Mandarin Chinese song with natural expressive lead singing, connected syllables within each phrase and clear phrase-ending breaths. Emotional pop ballad, warm tender lead singing, intimate piano-led verses, gradual string build, expressive sustained chorus notes and broad dynamic contrast. 76 BPM, 4/4. Distinct verse and chorus dynamics, complete lyric sections in order, short instrumental intro, polished studio production. Target three to four minutes; do not add extra lyric sections."
+  },
+  {
+    "id": "electronic",
+    "name": "电子",
+    "description": "合成器 · 层次鼓组 · 空间感",
+    "bpm": 116,
+    "prompt": "Mandarin Chinese song with natural expressive lead singing, connected syllables within each phrase and clear phrase-ending breaths. Melodic electronic pop, expressive fully sung lead vocal, layered synthesizers, warm sub bass, precise electronic drums, spacious atmospheric verses and a luminous energetic chorus. 116 BPM, 4/4. Distinct verse and chorus dynamics, complete lyric sections in order, short instrumental intro, polished studio production. Target three to four minutes; do not add extra lyric sections."
+  },
+  {
+    "id": "jazz",
+    "name": "爵士",
+    "description": "钢琴三重奏 · 松弛摇摆",
+    "bpm": 90,
+    "prompt": "Mandarin Chinese song with natural expressive lead singing, connected syllables within each phrase and clear phrase-ending breaths. Vocal jazz ballad with gentle swing, warm expressive lead, acoustic piano, upright bass, brushed drums and subtle saxophone responses, relaxed natural phrasing and rich harmony. 90 BPM, 4/4. Distinct verse and chorus dynamics, complete lyric sections in order, short instrumental intro, polished studio production. Target three to four minutes; do not add extra lyric sections."
+  },
+  {
+    "id": "chinese",
+    "name": "国风",
+    "description": "古筝 · 笛子 · 当代编配",
+    "bpm": 88,
+    "prompt": "Mandarin Chinese song with natural expressive lead singing, connected syllables within each phrase and clear phrase-ending breaths. Contemporary Chinese-inspired melodic pop, expressive lyrical lead singing, guzheng plucked textures, dizi flute and erhu responses blended with piano, bass and modern drums, graceful melodic development. 88 BPM, 4/4. Distinct verse and chorus dynamics, complete lyric sections in order, short instrumental intro, polished studio production. Target three to four minutes; do not add extra lyric sections."
+  }
+]

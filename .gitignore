@@ -1,0 +1,45 @@
+# Local environments and tools
+.venv*/
+.tools*/
+node_modules/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Secrets and machine-specific state
+.env
+.env.*
+!.env.example
+access.txt
+*password*.txt
+*session*.json
+*.pem
+*.key
+known_hosts
+
+# Models, upstream source and private music/data
+models/
+vendor/
+runtime/
+data/
+logs/
+cache/
+backups/
+samples/private/
+*.db
+*.db-*
+*.sqlite*
+*.wav
+*.mp3
+*.flac
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+*.docx
+*.zip
+*.tar.gz
+.DS_Store
+Thumbs.db

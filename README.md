@@ -1,0 +1,121 @@
+# 赋格 · Fugue
+
+从一行歌词，到一首属于你的歌。Fugue 是可自行部署的 AI 音乐创作平台，支持账号注册、项目管理、歌词生成歌曲和曲谱条件生成。
+
+![赋格登录页](docs/images/login.png)
+
+## 当前功能
+
+- **账号与权限**：注册、登录、退出；用户项目、文件和任务隔离；管理员管理历史项目及共享模型服务。
+- **两种纯歌词模式**：YuE2 自动规划旋律与和弦（A），或跳过显式曲谱规划直接生成（B）。
+- **双模型通道**：保留 ACE-Step 原版生成，YuE2 使用独立进程和独立虚拟环境。
+- **风格预设**：A/B试听版、摇滚、民谣、流行、R&B、抒情、电子、爵士、国风，支持自由编辑提示词。
+- **曲谱工具**：Word文本简谱、TXT、单旋律MIDI、ABC导入，配字校准、句尾换气和MIDI导出。
+- **任务与结果**：持久化队列、取消、重试、原生WAV下载、真实阶段进度、项目和生成记录回收站。
+- **简洁界面**：原生HTML/CSS/JavaScript，居中工作台、移动端布局、音乐主题登录页。
+
+## 架构
+
+```text
+浏览器 → FastAPI / Uvicorn → SQLite任务队列 → 后台执行器
+                           ├─ ACE-Step本机HTTP服务（默认GPU0）
+                           └─ YuE2独立推理子进程（默认GPU1）
+                           → 磁盘文件 + SQLite资源索引
+```
+
+前端无需Node构建。当前队列串行执行，部署时使用一个Uvicorn worker。账号、项目归属、会话与任务状态保存在SQLite，文档、模型、音频保存在磁盘。
+
+## 先启动工作台
+
+建议Python 3.12。以下为Linux/macOS shell示例；模型推理部署目前按Linux/CUDA环境配置。
+
+```bash
+git clone https://github.com/Cai-Chang/Fugue.git
+cd Fugue
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 18080 --workers 1
+```
+
+访问 `http://127.0.0.1:18080`。首次启动生成 `runtime/initial-admin-password.txt`，管理员账号为 **admin**；登录密码读取该文件。也可以在首次初始化前通过进程环境变量 `MUSIC_ADMIN_PASSWORD` 设置管理员密码。
+
+页面可注册普通账号。修改初始密码文件不会修改已保存的账号密码。已有部署升级时，原共享管理员密码、会话和历史项目会自动迁移给admin，新的普通用户只能访问自己的资料。
+
+仅启动网页不会安装音乐模型。模型未就绪时生成按钮会禁用，账号、项目和界面功能仍可使用。
+
+## 配置音乐模型
+
+### YuE2
+
+平台使用 `m-a-p/YuE2-3B` 与 `m-a-p/YuE2-Vae`。源码提交、模型revision、文件校验值记录在 [config/yue2-models.json](config/yue2-models.json)。权重和第三方源码通过脚本另行下载，不随本仓库分发。
+
+```bash
+# 只下载固定版本源码；不下载权重
+.venv/bin/python scripts/fetch_yue2_source.py
+
+# 下载并核对固定版本的模型文件（体积较大）
+.venv/bin/python deploy/download_yue2.py
+
+# 独立推理环境；需要匹配硬件的CUDA驱动与PyTorch运行环境
+python3 -m venv .venv-yue2
+.venv-yue2/bin/python -m pip install ./vendor/YuE2
+
+# 阅读模型许可，并确认仅进行非商业研究测试后执行
+.venv-yue2/bin/python scripts/configure_yue2.py --enable-research
+```
+
+推理进程默认使用 `CUDA_VISIBLE_DEVICES=1`，内存预算为32 GiB。单GPU环境需要按硬件修改 [app/yue2_backend.py](app/yue2_backend.py) 的设备选择；推理预算在 [deploy/yue2_worker.py](deploy/yue2_worker.py)。模型环境与平台环境应分开，避免升级相互影响。
+
+### ACE-Step
+
+另行部署 [ACE-Step 1.5](https://github.com/ACE-Music/ACE-Step-1.5) 的 `acestep-v15-turbo` 服务。平台通过 `ACE_URL` 调用 `/health`、`/release_task`、`/query_result` 等接口，默认地址为 `http://127.0.0.1:18011`。参考部署的固定提交为 `ca1e85fe9430179831e6bc6be790c332190a3866`。
+
+## 生成操作
+
+1. 注册或登录，创建项目，填写完整歌词。
+2. 选择YuE2，再选择纯歌词自动作曲A或纯歌词直接生成B。
+3. 点击风格预设并编辑提示词，然后生成；纯歌词模式不传入ABC或参考音频。
+4. 查看任务阶段，完成后试听与下载。需要按谱时切换到对应模式并校对ABC。
+
+歌词可用 `[Verse 1]`、`[Pre-Chorus]`、`[Chorus]`、`[Bridge]`、`[Outro]` 分段，每个完整乐句独占一行。示例见 [samples/example-lyrics.txt](samples/example-lyrics.txt)。
+
+**进度条表示实际阶段进度**：音乐生成总量未知时显示动态条；合成、解码显示真实完成步数的比例，不伪造整首百分比。完成音频不代表唱词或听感已通过验收。
+
+结束后的记录可以删除并从记录回收站恢复，音频文件保留；运行中需先取消并等待停止。轮询进度不会重建稳定记录中的播放器。
+
+## 测试
+
+```bash
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python scripts/fetch_yue2_source.py
+.venv/bin/python -m pytest -q
+```
+
+单元/API测试不需要GPU或模型权重。原生产环境验收为26项通过；公开源码中的私人Word专项验收默认跳过，可通过 `FUGUE_PRIVATE_SCORE_FIXTURE` 指定原验收文档后运行。其他测试继续覆盖注册登录、权限隔离、曲谱转换、任务生命周期、阶段进度、删除恢复和回退保护。
+
+## 配置与目录
+
+| 项目 | 默认值 / 说明 |
+|---|---|
+| `MUSIC_DATA` | `./runtime`，数据库、上传文件与输出目录 |
+| `ACE_URL` | `http://127.0.0.1:18011` |
+| `MUSIC_ADMIN_PASSWORD` | 首次初始化时可选；未设置则生成密码文件 |
+| `COOKIE_SECURE` | HTTPS部署设置为 `1` |
+| `app/` | API、账号权限、模型适配、网页 |
+| `deploy/yue2_worker.py` | YuE2原生推理入口 |
+| `scripts/` | 固定版本源码下载、模型就绪配置 |
+| `tests/` | 自动化测试 |
+| `models/`、`vendor/` | 本地下载内容，Git忽略 |
+
+应用不自动加载 `.env`，示例变量见 [.env.example](.env.example)。备份时应同时保留数据库、文件、账号归属与模型配置；`deploy/rollback_v010.py` 是历史备份恢复辅助工具，运行需要原部署的备份清单，并非新安装的一键恢复脚本。降级到共享管理员版本时会撤销全部登录会话。
+
+## 当前限制与来源
+
+- 生成仍可能漏词、错词、重复或跳句，需要试听检查。
+- 曲谱是生成条件，不是强制逐字逐音控制；现有验收未证明稳定的绝对八度跟随。
+- 纯歌词模式没有精确目标秒数接口；3—4分钟等要求是提示，输出不靠裁切或变速凑时长。
+- 目前为单机研究平台，未实现分布式调度、邮件验证、找回密码或自动唱词修复。
+
+音乐生成使用 [YuE2](https://github.com/multimodal-art-projection/YuE) 与ACE-Step；界面视觉参考 [Creative Tim UI](https://github.com/creativetimofficial/ui)。第三方源码、模型和生成内容的使用条件分别遵循各自许可。当前YuE2接入配置为非商业研究模式，商用须取得相应模型授权。
+
+本次源码发布不包含私人原稿歌词、音频、账户数据库、密码、模型权重、服务器凭据和历史一次性实验交付文件。本项目尚未指定独立许可证，不能将第三方组件的许可证视为整个项目的授权。
