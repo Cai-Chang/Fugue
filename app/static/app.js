@@ -14,15 +14,20 @@ async function api(path,options={}){
 }
 async function run(action){try{await action()}catch(error){toast(error.message)}}
 let authMode='login';
-function setAuthMode(mode){authMode=mode;const register=mode==='register';$('loginTab').classList.toggle('active',!register);$('registerTab').classList.toggle('active',register);$('loginTab').setAttribute('aria-selected',String(!register));$('registerTab').setAttribute('aria-selected',String(register));$('confirmPasswordLabel').hidden=!register;$('confirmPassword').required=register;$('confirmPassword').value='';$('registrationHint').hidden=!register;$('legacyLoginHint').hidden=register;$('password').minLength=register?8:0;$('password').placeholder=register?'设置至少8位密码':'输入登录密码';$('password').autocomplete=register?'new-password':'current-password';$('authTitle').textContent=register?'从这里，写下第一首歌':'欢迎回到赋格';$('authSubtitle').textContent=register?'创建账号，让灵感拥有自己的空间。':'登录账号，继续你的音乐创作。';$('authSubmit').textContent=register?'创建账号，开启创作 ↗':'登录，开始创作 ↗';$('loginError').textContent=''}
+function setAuthMode(mode){authMode=mode;const register=mode==='register';$('loginTab').classList.toggle('active',!register);$('registerTab').classList.toggle('active',register);$('loginTab').setAttribute('aria-selected',String(!register));$('registerTab').setAttribute('aria-selected',String(register));$('confirmPasswordLabel').hidden=!register;$('confirmPassword').required=register;$('confirmPassword').value='';$('registrationHint').hidden=!register;$('legacyLoginHint').hidden=register;$('password').minLength=register?8:0;$('password').placeholder=register?'设置至少8位密码':'输入登录密码';$('password').autocomplete=register?'new-password':'current-password';$('authTitle').textContent=register?'从这里，开启新的创作':'欢迎回到赋格';$('authSubtitle').textContent=register?'创建账号，让灵感拥有自己的空间。':'登录账号，继续你的创作。';$('authSubmit').textContent=register?'创建账号，开启创作 ↗':'登录，开始创作 ↗';$('loginError').textContent=''}
 $('loginTab').onclick=()=>setAuthMode('login');$('registerTab').onclick=()=>setAuthMode('register');
 $('togglePassword').onclick=()=>{const show=$('password').type==='password';$('password').type=show?'text':'password';$('togglePassword').textContent=show?'隐藏':'显示';$('togglePassword').setAttribute('aria-label',show?'隐藏密码':'显示密码')};
 $('loginForm').onsubmit=async event=>{event.preventDefault();if(authMode==='register'&&$('password').value!==$('confirmPassword').value){$('loginError').textContent='两次输入的密码不一致';return}$('authSubmit').disabled=true;$('loginError').textContent='';try{await api(authMode==='register'?'/register':'/login',{method:'POST',body:{username:$('username').value.trim(),password:$('password').value}});$('password').value='';$('confirmPassword').value='';await boot()}catch(error){$('loginError').textContent=error.message}finally{$('authSubmit').disabled=false}};
 async function boot(){
-  const me=await api('/me');capabilities.user=me;$('accountIdentity').textContent=me.username+(me.role==='admin'?' · 管理员':'');$('login').hidden=true;$('workspace').hidden=false;
+  const me=await api('/me');if(new URLSearchParams(location.search).get('next')==='video'){location.replace('/video.html');return}capabilities.user=me;$('accountIdentity').textContent=me.username+(me.role==='admin'?' · 管理员':'');$('login').hidden=true;$('workspace').hidden=false;
   await loadProjects();await status();await loadGenrePresets();
+  const entry=new URLSearchParams(location.search);
+  if(entry.has('project')){const target=document.querySelector('[data-project="'+CSS.escape(entry.get('project'))+'"]');if(target)await openProject(entry.get('project'))}
+  if(entry.get('new')==='music')$('newProject').click();
+  if(entry.get('trash')==='1')await run(showTrash);
+  if(entry.has('project')||entry.has('new')||entry.has('trash'))history.replaceState(null,'','/'+location.hash);
 }
-async function status(){const data=await api('/status');capabilities={...data,user:capabilities.user};$('modelStatus').textContent=data.ace_ready?'● ACE-Step 已连接':'○ ACE-Step 启动中或不可用';updateEngine()}
+async function status(){const data=await api('/status');capabilities={...data,user:capabilities.user};$('modelStatus').textContent='音乐 · 视频创作空间';updateEngine()}
 function isPure(){return $('engine').value==='yue2'&&$('yue2Mode').value.startsWith('lyrics_')}
 function updateEngine(){const y=$('engine').value==='yue2',pure=isPure(),c=capabilities.yue2||{};$('yue2Panel').hidden=!y;document.querySelector('.columns').classList.toggle('pure-lyrics',pure);for(const id of ['bpm','key','duration'])$(id).closest('label').hidden=pure;$('scoreControls').hidden=pure;$('pureLyricsHint').hidden=!pure;$('loadLyricsDemo').hidden=true;$('reference').closest('label').hidden=y;$('scorePanel').hidden=pure;$('reference').disabled=y;$('strengthLabel').hidden=y||!$('reference').value;$('duration').readOnly=y;$('duration').disabled=pure;$('key').disabled=pure;$('bpm').disabled=pure;$('durationLabel').textContent=pure?'实际时长由模型决定':'时长 / 秒';if(y&&!pure&&abcInspection)$('duration').value=abcInspection.seconds;$('generate').disabled=y?!c.ready:!capabilities.ace_ready;$('generate').textContent=y?(pure?'使用完整歌词生成歌曲 ↗':'使用歌词与 ABC 生成歌曲 ↗'):'生成 AI 音乐 ↗';$('yue2State').textContent=c.reason||'正在获取引擎状态';$('enableYue2').hidden=!!c.enabled||capabilities.user?.role!=='admin';$('disableYue2').hidden=!c.enabled||capabilities.user?.role!=='admin'}
 async function loadProjects(){
@@ -53,13 +58,9 @@ function renderScore(){
   const end=Math.max(0,...score.notes.map(n=>n.start_tick+n.duration_tick));
   $('scoreSummary').textContent=`${score.notes.length} 个谱面事件（${score.notes.filter(n=>n.vocal_rest).length}个人声休止） · ${Math.ceil(end/1920)} 小节 · ${Math.round(end/480*60/score.bpm)} 秒 · ${score.octave_basis||score.key}`;
   $('issues').innerHTML=(score.issues||[]).map(i=>`<div>第 ${i.bar} 小节 · ${escapeHtml(i.message)}</div>`).join('');
-  $('notes').innerHTML=score.notes.map((n,i)=>`<tr><td>${(n.start_tick/480+1).toFixed(2)}</td><td><input aria-label="音高" type="number" min="0" max="127" value="${n.midi_pitch}" data-index="${i}" data-field="midi_pitch"></td><td><input aria-label="时值" type="number" min="0.01" step="0.25" value="${n.duration_tick/480}" data-index="${i}" data-field="duration_tick"></td><td><input aria-label="唱词" value="${escapeHtml(n.lyric)}" data-index="${i}" data-field="lyric"></td></tr>`).join('');
-  $('notes').querySelectorAll('input').forEach(input=>input.onchange=()=>{
-    const note=score.notes[Number(input.dataset.index)];const field=input.dataset.field;
-    if(field==='lyric'&&!['SP','AP'].includes(input.value))delete note.vocal_rest;
-    note[field]=field==='lyric'?input.value:Math.round(Number(input.value)*(field==='duration_tick'?480:1));
-    $('scoreJson').value=JSON.stringify(score,null,2);$('saveState').textContent='有未保存修改';
-  });
+  $('notes').innerHTML=score.notes.map((n,i)=>`<tr class="${n.vocal_rest?'score-rest-row':''}"><td>${(n.start_tick/480+1).toFixed(3).replace(/0$/,'')}${n.vocal_rest?'<small class="rest-badge">休止</small>':''}</td><td><input aria-label="音高" type="number" min="0" max="127" step="1" value="${n.midi_pitch}" data-index="${i}" data-field="midi_pitch"></td><td><input aria-label="时值" type="number" min="0.125" step="0.125" value="${n.duration_tick/480}" data-index="${i}" data-field="duration_tick"></td><td><input aria-label="唱词" value="${escapeHtml(n.lyric)}" data-index="${i}" data-field="lyric"></td><td><div class="score-row-actions"><button type="button" data-score-op="split" data-index="${i}" title="将此音拆成两个同音音符，保留总时值" aria-label="拆分第${i+1}行音符">＋</button><button type="button" class="score-remove" data-score-op="delete" data-index="${i}" title="删除此音符，保留其余音符位置；可撤销" aria-label="删除第${i+1}行音符">−</button></div></td></tr>`).join('');
+  $('notes').querySelectorAll('input').forEach(input=>input.onchange=()=>window.scoreEditor.changeInput(input));
+  window.scoreEditor?.refresh();
 }
 async function save(confirm=false){
   if(!selected)throw Error('请先创建项目');

@@ -1,0 +1,36 @@
+/* One UI type system, loaded after both workspace stylesheets. */
+:root{--fugue-font:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC","Segoe UI",sans-serif;--fugue-body-size:14px;--fugue-label-size:13px;--fugue-caption-size:12px}
+body,#workspace,body:has(.creation),input,textarea,select,button{font-family:var(--fugue-font);font-synthesis:none}
+#workspace main :is(h1,h2,h3,p,label,input,textarea,select,button,summary),body:has(.creation) main :is(h1,h2,h3,p,label,input,textarea,select,button,summary){font-family:var(--fugue-font)}
+#workspace .hero-kicker,#workspace .studio-section-kicker,#workspace .genre-subtitle,#workspace .pane-caption,#workspace .hero-signature{font-family:var(--fugue-font)}
+#workspace .studio-hero h2,body:has(.creation) #pageTitle{font-size:36px;font-weight:600;line-height:1.4;letter-spacing:-.6px}
+#workspace .studio-hero p,body:has(.creation) .intro{font-size:14px;line-height:1.8;font-weight:400}
+#workspace .composer-intro h2,#workspace .results h2,#workspace .score h2,body:has(.creation) .section-heading h2{font-size:20px;font-weight:600;line-height:1.5}
+#workspace label,#workspace .pane-heading h3,#workspace .lyrics-toolbar,#workspace .style-heading label{font-size:13px;font-weight:400;line-height:1.6}
+#workspace input,#workspace select,#workspace #engine,#workspace #yue2Mode{font-size:14px;font-weight:400;line-height:1.6}
+#workspace #lyrics,body:has(.creation) #videoPrompt{font-family:var(--fugue-font);font-size:16px;font-weight:400;line-height:1.9;letter-spacing:0}
+#workspace #prompt{font-size:13px;line-height:1.8}#workspace .primary,#workspace .secondary,#workspace .compose-actions .primary,#workspace .compose-actions .secondary{font-size:13px;font-weight:500}
+#workspace .hint,#workspace .lyric-help,#workspace .genre-description,#workspace #yue2Panel .hint,#workspace .generation-settings summary,#workspace .engine-settings summary{font-size:12px;line-height:1.8}
+#workspace .genre-name{font-size:13px}#workspace .genre-subtitle{font-size:8px}#workspace #saveState,#workspace #lyricCount{font-size:11px}
+/* Lock inherited type metrics inside the shared component, not only its root. */
+.fugue-sidebar,.fugue-sidebar *{font-family:var(--fugue-font)!important;font-synthesis:none}
+:is(#workspace,body) .fugue-sidebar{font-size:14px;line-height:1.6;font-weight:400;letter-spacing:0;text-align:left}
+:is(#workspace,body) .fugue-sidebar .space-label{justify-content:flex-start;text-align:left;line-height:1.6;letter-spacing:0;font-weight:400}
+:is(#workspace,body) .fugue-sidebar .space-label .sidebar-text{font-size:13px;line-height:1.6;font-weight:400;letter-spacing:0;margin:0;padding:0}
+:is(#workspace,body) .fugue-sidebar .space-label .sidebar-text small{font-size:8px;line-height:1.6;font-weight:400;letter-spacing:1px;display:block;margin-top:2px}
+:is(#workspace,body) .fugue-sidebar .space-avatar{font-size:12px;font-weight:600;line-height:1;letter-spacing:0}
+:is(#workspace,body) .fugue-sidebar #newProject .sidebar-text{font-size:12px;line-height:1.6;font-weight:500;letter-spacing:0;margin:0}
+:is(#workspace,body) .fugue-sidebar #newProject>span:first-child{font-size:20px;line-height:1;font-weight:400;margin:0;letter-spacing:0}
+:is(#workspace,body) .fugue-sidebar .studio-nav-label,:is(#workspace,body) .fugue-sidebar .project-header h2{line-height:1.6;font-weight:400;letter-spacing:.5px}
+:is(#workspace,body) .fugue-sidebar #showTrash .sidebar-text{font-size:11px;line-height:1.6;font-weight:400;letter-spacing:0;margin:0}
+:is(#workspace,body) .fugue-sidebar .sidebar-bottom{line-height:1.6;letter-spacing:0}
+:is(#workspace,body) .fugue-sidebar .brand,:is(#workspace,body) .fugue-sidebar .brand small{vertical-align:baseline}
+:is(#workspace,body) .fugue-sidebar .brand-symbol{font-weight:400;line-height:1.3}
+:is(#workspace,body) .fugue-sidebar .brand small{font-size:11px;line-height:1.3;font-weight:450}
+:is(#workspace,body) .fugue-sidebar .sidebar-bottom{display:block!important;justify-content:flex-start;align-items:normal;gap:0}
+:is(#workspace,body) .fugue-sidebar #logout{display:grid;place-items:center;width:27px;height:28px;min-height:0;padding:5px;font-size:12px;line-height:1;font-weight:400;letter-spacing:0;box-sizing:border-box}
+:is(#workspace,body) .fugue-sidebar #logout svg{display:block}
+:is(#workspace,body) .fugue-sidebar .brand .brand-caption{font-size:10px;line-height:1.6;letter-spacing:1px;font-weight:400}
+:is(#workspace,body) .fugue-sidebar #accountIdentity,:is(#workspace,body) .fugue-sidebar #accountIdentity span{font-size:12px;line-height:1.6;font-weight:400;letter-spacing:0}
+:is(#workspace,body) .fugue-sidebar #modelStatus{font-size:10px;line-height:1.5;font-weight:400;letter-spacing:0}
+@media(max-width:700px){#workspace .studio-hero h2,body:has(.creation) #pageTitle{font-size:29px}#workspace #lyrics,body:has(.creation) #videoPrompt{font-size:15px}#workspace .composer-intro h2{font-size:18px}:is(#workspace,body) .fugue-sidebar #accountIdentity,:is(#workspace,body) .fugue-sidebar #accountIdentity span{font-size:11px}:is(#workspace,body) .fugue-sidebar #modelStatus{display:none}}
