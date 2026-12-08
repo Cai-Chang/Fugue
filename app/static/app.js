@@ -48,6 +48,7 @@ async function openProject(id){
 }
 function loadVersion(version){versionId=version.id;score=structuredClone(version.content);$('songTitle').value=score.title||'';$('lyrics').value=score.lyrics||'';$('bpm').value=score.bpm;$('key').value=score.key||'C Major';$('saveState').textContent=version.confirmed?'已确认版本':'草稿版本';renderScore()}
 function renderScore(){
+  window.updateStudioDraft?.();
   $('scoreJson').value=JSON.stringify(score,null,2);
   const end=Math.max(0,...score.notes.map(n=>n.start_tick+n.duration_tick));
   $('scoreSummary').textContent=`${score.notes.length} 个谱面事件（${score.notes.filter(n=>n.vocal_rest).length}个人声休止） · ${Math.ceil(end/1920)} 小节 · ${Math.round(end/480*60/score.bpm)} 秒 · ${score.octave_basis||score.key}`;
@@ -155,8 +156,13 @@ async function showTrash(){const rows=await api('/project-trash');$('trashList')
 $('showTrash').onclick=()=>run(showTrash);$('closeTrash').onclick=()=>$('trashDialog').close();
 
 let genreCatalog=[];
+function genrePresentation(item){
+  const artwork={lyrics_demo:['M2 12h3l2-7 3 14 3-12 3 9 2-4h4','THE SIGNATURE'],rock:['m8 16 8-8m-2-3 5 5M5 13c-5 5 1 11 6 6l2-3-5-5Z','GUITAR / ENERGY'],folk:['M15 3v9m-3-9h6M9 10c-4-1-7 3-5 6s1 5 5 5 7-4 6-7l-3-4M6 16h5','ACOUSTIC / WARM'],pop:['M12 2v20M2 12h20M5 5l14 14M5 19 19 5M9 4l6 16M4 9l16 6','MELODY / BRIGHT'],rnb:['M3 13c4-15 5 15 9 0s5 15 9 0M3 18h18','GROOVE / SOUL'],ballad:['M3 15c0-6 5-9 9-3 4-6 9-3 9 2 0 4-9 9-9 9S3 19 3 15Z','PIANO / EMOTION'],electronic:['M3 9h4v6h4V5h4v14h4V9h3','SYNTH / TEXTURE'],jazz:['M13 3h5v9c0 7-5 10-9 8l-4-3 4-4 4 2V3Zm-8 14-2 2M16 5h5','BRASS / SWING'],chinese:['M3 18h18M5 17V9h14v8M3 8l9-5 9 5M9 10v7m6-7v7','ORIENTAL / POETRY']};
+  const [path,caption]=artwork[item.id]||artwork.pop;
+  return `<span class="genre-art" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${path}"/></svg></span><span class="genre-name">${escapeHtml(item.name)}</span><span class="genre-subtitle" aria-hidden="true">${caption}</span>`;
+}
 function selectGenre(id){document.querySelectorAll('[data-genre]').forEach(b=>{const active=b.dataset.genre===id;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))});const item=genreCatalog.find(x=>x.id===id);$('styleChoice').textContent=item?.name||'自定义';$('genreDescription').textContent=item?.description||'可自由编辑提示词，生成效果需试听确认。'}
-async function loadGenrePresets(){const response=await fetch('/style-presets.json?v=024');if(!response.ok)throw Error('风格预设加载失败，请刷新页面');genreCatalog=await response.json();$('genrePresets').replaceChildren();for(const item of genreCatalog){const b=document.createElement('button');b.type='button';b.dataset.genre=item.id;b.textContent=item.name;b.setAttribute('aria-pressed','false');b.onclick=()=>{const byScore=$('engine').value==='yue2'&&!isPure();const bpm=byScore?Number($('bpm').value):item.bpm;$('prompt').value=item.prompt.replace(/\b\d+ BPM/g,`${bpm} BPM`);if(!byScore)$('bpm').value=item.bpm;$('performancePreset').value='custom';if(item.id==='lyrics_demo'){$('seed').value=42;$('duration').value=240}selectGenre(item.id)};$('genrePresets').append(b)}selectGenre(genreCatalog.find(x=>x.prompt===$('prompt').value)?.id)}
+async function loadGenrePresets(){const response=await fetch('/style-presets.json?v=024');if(!response.ok)throw Error('风格预设加载失败，请刷新页面');genreCatalog=await response.json();$('genrePresets').replaceChildren();for(const item of genreCatalog){const b=document.createElement('button');b.type='button';b.dataset.genre=item.id;b.innerHTML=genrePresentation(item);b.setAttribute('aria-label',item.name+'：'+item.description);b.setAttribute('aria-pressed','false');b.onclick=()=>{const byScore=$('engine').value==='yue2'&&!isPure();const bpm=byScore?Number($('bpm').value):item.bpm;$('prompt').value=item.prompt.replace(/\b\d+ BPM/g,`${bpm} BPM`);if(!byScore)$('bpm').value=item.bpm;$('performancePreset').value='custom';if(item.id==='lyrics_demo'){$('seed').value=42;$('duration').value=240}selectGenre(item.id)};$('genrePresets').append(b)}selectGenre(genreCatalog.find(x=>x.prompt===$('prompt').value)?.id)}
 
 boot().catch(()=>{});
 

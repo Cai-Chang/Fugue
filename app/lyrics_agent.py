@@ -44,8 +44,20 @@ def render(song):
 
 
 ALIASES = {'主歌':'Verse','预副歌':'Pre-Chorus','副歌':'Chorus','尾声副歌':'Chorus',
-           '桥段':'Bridge','尾声':'Outro','前奏':'Intro','verse':'Verse','pre-chorus':'Pre-Chorus',
+           '尾副歌':'Chorus','最终副歌':'Chorus','最后副歌':'Chorus','final chorus':'Chorus',
+           '桥段':'Bridge','尾声':'Outro','尾奏':'Outro','尾奏念白':'Outro','尾声念白':'Outro',
+           '前奏':'Intro','verse':'Verse','pre-chorus':'Pre-Chorus',
            'pre chorus':'Pre-Chorus','chorus':'Chorus','bridge':'Bridge','outro':'Outro','intro':'Intro'}
+
+
+def heading_type(heading):
+    value=' '.join(unicodedata.normalize('NFKC',heading).lower().split())
+    # Only strip known section annotations, never arbitrary words from a lyric.
+    value=re.sub(r'\s*\((?:重复|再现|repeat|reprise|重复\s*[\d一二三四五六七八九十]+次?|[x×]\s*\d+)\)\s*$', '',value).strip()
+    for name in sorted(ALIASES,key=len,reverse=True):
+        if re.fullmatch(re.escape(name)+r'(?:\s*(?:[a-z]|\d+|[一二三四五六七八九十]+))?',value):
+            return ALIASES[name]
+    return None
 
 
 def parse_existing(text, title=''):
@@ -56,9 +68,9 @@ def parse_existing(text, title=''):
         heading = re.sub(r'^[#\s]+', '', line).strip('* []【】:：')
         if not sections and re.fullmatch(r'《[^》]+》', heading):
             title = title or heading[1:-1]; continue
-        key = re.sub(r'[\d一二三四五六七八九十\s]+$', '', heading).lower()
-        if key in ALIASES:
-            current = {'type':ALIASES[key], 'lines':[]}; sections.append(current); continue
+        kind=heading_type(heading)
+        if kind:
+            current = {'type':kind, 'lines':[]}; sections.append(current); continue
         if current is None:
             current = {'type':'Verse', 'lines':[]}; sections.append(current)
             warnings.append('未标注的开头暂归为主歌，请在预览中确认段落。')
@@ -161,12 +173,20 @@ type仅可为 Verse, Pre-Chorus, Chorus, Bridge, Outro, Intro。每行只包含�
 整理模式仅识别段落和命名，必须逐字保留全部歌词和重复段落及先后顺序，不得增删或改写正文。'''
 
 
-def model_input(body):
+def model_input(body,source_song=None):
     # Treat generation as a fresh composition even for older clients that send
     # the open project's lyrics/title. Existing text belongs only to formatting.
     if body.mode == 'generate':
         return {'mode':'generate','theme':body.theme.strip(),'style':body.style}
-    return {'mode':'format','source':body.source,'title':body.title}
+    return {'mode':'format','source':render(source_song) if source_song else body.source,
+            'title':source_song.title if source_song else body.title}
+
+
+def mismatch_context(original,returned):
+    before,after=words(original),words(returned)
+    first=next((i for i,(a,b) in enumerate(zip(before,after)) if a!=b),min(len(before),len(after)))
+    lo=max(0,first-6)
+    return f'原文片段“{before[lo:first+14] or "（空）"}”，模型片段“{after[lo:first+14] or "（空）"}”'
 
 
 def router_for(root, require_session, project_exists):
@@ -206,13 +226,13 @@ def router_for(root, require_session, project_exists):
         if body.mode == 'format' and not body.use_model:
             song = source_song
         else:
-            result,meta = await call([{'role':'system','content':SYSTEM}, {'role':'user','content':json.dumps(model_input(body),ensure_ascii=False)}])
+            result,meta = await call([{'role':'system','content':SYSTEM}, {'role':'user','content':json.dumps(model_input(body,source_song),ensure_ascii=False)}])
             try:song = Song.model_validate(result)
             except ValidationError:raise HTTPException(502,'模型 JSON 不符合歌词结构，未修改当前歌词') from None
             if body.mode == 'generate' and (sum(s.type=='Verse' for s in song.sections)<2 or sum(s.type=='Chorus' for s in song.sections)<2):
                 raise HTTPException(502,'模型未返回完整歌曲结构（至少两段主歌、两段副歌），请重试')
             if source_song and words(song) != words(source_song):
-                raise HTTPException(502,'整理结果出现增字、漏字或改词，已拒绝填入；可使用“只整理格式”保留原文')
+                raise HTTPException(502,'整理结果出现增字、漏字或改词，已拒绝填入；'+mismatch_context(source_song,song)+'。可取消“使用大模型识别段落与命名”，保留原文整理。')
         try:lyrics = render(song)
         except ValueError as exc:raise HTTPException(422,str(exc)) from None
         if body.mode == 'generate':warnings.append('时长与唱词完整性仍由音乐模型决定，生成歌曲后需试听。')

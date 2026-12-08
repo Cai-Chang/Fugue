@@ -13,12 +13,14 @@
     "app/yue2_request.py": "7a6ae151e8d935ece5b403cfebb5ac5f572ba4301d10310fbc45c77de708eb62",
     "app/yue2_score.py": "468f124efb91bbfa202cf9254da5dc601659bc7a61ca4cc04b4b07939da309e7",
     "app/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
-    "app/static/app.js": "92d8d8b26a94158e1b07ba13bf7fdb2c93a929c2f0f93fbe9c6bbf600a5a37b9",
-    "app/static/index.html": "5beaa82f7752d71c815c8c46ec1e2ce58c1bbf1dc930cdf57a30e6ab9b7061be",
+    "app/static/app.js": "b1ff00ad62d4a20c63145f920d786627394f2a4de13f28798618f3ac4f0156f8",
+    "app/static/index.html": "4cd46f3f78223a8eba2118afa431c9ab5545a5a975faafd11832fad2b383ab0d",
     "app/static/style-presets.json": "b1b9b482b3314adcef8b28ef3f16db9d91ae3daf79d0ff1caa3e81710f6fbb72",
     "app/static/style.css": "b6d15bd6607b746ad77224acecc95ae9c88e4d0acedad2696c64f6d351fc9bbb",
-    "app/lyrics_agent.py": "3ca1a2e9a48ef7b7ed441cd0901b8f23e942cec98699217afc55fc0d42a09cf8",
+    "app/lyrics_agent.py": "b2ead637ea4be1a150ea63ed84c5c3343ce554f9832f257bd7a1592635ff10ae",
     "app/static/lyrics-agent.js": "17ad2fc1357a05bf987934b5758ed083e05605e0c1a0b10638d14bb37145734c",
-    "tests/test_lyrics_agent.py": "b5ba606e213eac68d4ab6b82d8c8ac938dd36071ce99ef43dc99c4c5fb663745"
+    "tests/test_lyrics_agent.py": "af1c1f8762852e6840803cda058cd8c18786ddbc7ce67bd65471fedfe9f44085",
+    "app/static/studio.css": "b5a219d319b372f35e450b72eb1534bdb3cafac91310765e2af3c4f6bb1f6df1",
+    "app/static/studio.js": "64db483a3181125b038072088afc2283e805d51099214d5147a7b3d2e1a15bf8"
   }
 }

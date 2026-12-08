@@ -80,6 +80,45 @@ def test_fresh_theme_does_not_inherit_open_song_even_from_old_clients(client,mon
     assert la.model_input(la.LyricsRequest(mode='format',source='保留的歌词',title='已有歌名',theme='无关主题'))=={'mode':'format','source':'保留的歌词','title':'已有歌名'}
 
 
+@pytest.mark.parametrize('heading,kind',[
+    ('主歌A','Verse'),('主歌 B','Verse'),('Verse 2','Verse'),('主歌二','Verse'),
+    ('副歌（重复）','Chorus'),('Chorus (repeat)','Chorus'),('副歌（重复2次）','Chorus'),
+    ('尾副歌','Chorus'),('尾声副歌','Chorus'),('Final Chorus','Chorus'),
+    ('尾奏念白','Outro'),('尾声念白','Outro'),('尾奏','Outro'),
+])
+def test_imported_section_variants_are_metadata_not_sung_words(heading,kind):
+    song,_=la.parse_existing('['+heading+']\n风会回答32.1')
+    assert len(song.sections)==1 and song.sections[0].type==kind
+    assert la.words(song)=='风会回答321'
+    assert '32.1' in la.render(song)
+
+
+def test_format_model_receives_normalized_headers_and_preserves_decimal_and_repeats(client,monkeypatch):
+    pid=project(client)
+    source='[主歌A]\n第一句\n[主歌B]\n第二句\n[副歌（重复）]\n三十二也要保留32.1\n[尾副歌]\n三十二也要保留32.1\n[尾奏念白]\n专业的事 安静地做'
+    captured=[]
+    async def complete(config,messages):
+        request=json.loads(messages[-1]['content']);captured.append(request)
+        song,_=la.parse_existing(request['source'],request['title'])
+        return song.model_dump(),{'model':'fixture-format'}
+    monkeypatch.setattr(la.provider,'complete',complete)
+    r=client.post(f'/api/v1/projects/{pid}/lyrics-agent',json={'mode':'format','source':source,'use_model':True})
+    assert r.status_code==200,r.text
+    assert r.json()['lyrics'].count('三十二也要保留32.1')==2 and '[Outro]' in r.json()['lyrics']
+    assert '[主歌A]' not in captured[0]['source'] and '[Verse 1]' in captured[0]['source']
+    assert '[副歌（重复）]' not in captured[0]['source']
+
+
+def test_lyrical_words_are_not_stripped_as_headings_and_real_edits_still_rejected(client,monkeypatch):
+    song,_=la.parse_existing('[Verse]\n主歌里的你\n副歌唱到天亮')
+    assert song.sections[0].lines==['主歌里的你','副歌唱到天亮']
+    pid=project(client)
+    async def complete(*args):return {'title':'测试','sections':[{'type':'Chorus','lines':['我见过你在三十二点一']}]},{'model':'fixture'}
+    monkeypatch.setattr(la.provider,'complete',complete)
+    r=client.post(f'/api/v1/projects/{pid}/lyrics-agent',json={'mode':'format','source':'[尾副歌]\n我见过你在32.1','use_model':True})
+    assert r.status_code==502 and '原文片段' in r.text and '模型片段' in r.text
+
+
 def test_ownership_and_local_not_ready(client,monkeypatch):
     client.post('/api/v1/logout');client.post('/api/v1/register',json={'username':'lyrics_owner','password':'owner-pass-123'})
     pid=project(client)
