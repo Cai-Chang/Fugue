@@ -6,37 +6,45 @@ from fastapi import APIRouter,Depends,HTTPException,Query,UploadFile,File
 from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field,ConfigDict,model_validator
 from . import accounts
+from .canvas_workflow import ImageSettings,CanvasEdge,validate_graph,register_routes
 
 def initialize(db):
     with db() as con:
         con.executescript('''CREATE TABLE IF NOT EXISTS studio_canvases(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,title TEXT NOT NULL,document TEXT NOT NULL,version INTEGER NOT NULL DEFAULT 0,created REAL NOT NULL,updated REAL NOT NULL);
         CREATE INDEX IF NOT EXISTS studio_canvas_owner ON studio_canvases(user_id,updated);
         CREATE TABLE IF NOT EXISTS studio_assets(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,name TEXT NOT NULL,path TEXT NOT NULL,created REAL NOT NULL);''')
+        con.execute('CREATE TABLE IF NOT EXISTS canvas_image_runs(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,canvas_id TEXT NOT NULL,node_id TEXT NOT NULL,source_version INTEGER NOT NULL,job_id TEXT NOT NULL,request_id TEXT NOT NULL,fingerprint TEXT NOT NULL,snapshot TEXT NOT NULL,created REAL NOT NULL,UNIQUE(user_id,request_id))')
 
 class CanvasNode(BaseModel):
     model_config=ConfigDict(extra='forbid',allow_inf_nan=False)
     id:str=Field(pattern=r'^[a-zA-Z0-9_-]{1,64}$')
-    kind:Literal['note','image','video','audio']='note'
+    kind:Literal['note','style','image_generator','image','video','audio']='note'
     x:float=Field(default=0,ge=-1000000,le=1000000)
     y:float=Field(default=0,ge=-1000000,le=1000000)
     width:int=Field(default=300,ge=180,le=1600)
+    height:int|None=Field(default=None,ge=120,le=1600)
     text:str=Field(default='',max_length=6000)
+    settings:ImageSettings|None=None
+    run_id:str|None=Field(default=None,pattern=r'^[a-f0-9]{32}$')
     resource:str|None=Field(default=None,pattern=r'^(upload|reference|generated|music):[a-f0-9-]{1,64}$')
     @model_validator(mode='after')
     def resource_type(self):
-        if self.kind!='note' and not self.resource:raise ValueError('素材节点缺少资源')
-        if self.kind=='note' and self.resource:raise ValueError('文字节点不能隐藏素材引用')
+        if self.kind in ('image','video','audio') and not self.resource:raise ValueError('素材节点缺少资源')
+        if self.kind in ('note','style') and self.resource:raise ValueError('文字节点不能隐藏素材引用')
+        if self.kind!='image_generator' and (self.settings or self.run_id):raise ValueError('只有图片生成节点支持生成参数')
         return self
 
 class CanvasDocument(BaseModel):
     model_config=ConfigDict(extra='forbid',allow_inf_nan=False)
     nodes:list[CanvasNode]=Field(default_factory=list,max_length=100)
+    edges:list[CanvasEdge]=Field(default_factory=list,max_length=200)
     pan_x:float=Field(default=0,ge=-1000000,le=1000000)
     pan_y:float=Field(default=0,ge=-1000000,le=1000000)
     zoom:float=Field(default=1,ge=.15,le=3)
     @model_validator(mode='after')
     def unique_nodes(self):
         if len({node.id for node in self.nodes})!=len(self.nodes):raise ValueError('节点编号重复')
+        validate_graph(self.nodes,self.edges)
         return self
 
 class NewCanvas(BaseModel):
@@ -103,7 +111,7 @@ def router_for(root,db,require_session):
                 if node.resource:
                     try:
                         resource=resolve(node.resource,con)
-                        if resource['kind']!=node.kind:raise HTTPException(422,'节点类型与素材不符')
+                        if resource['kind']!=('image' if node.kind=='image_generator' else node.kind):raise HTTPException(422,'节点类型与素材不符')
                     except HTTPException as error:
                         if error.status_code!=404 or node.resource not in previous:raise
             now=time.time();version=body.version+1
@@ -135,8 +143,8 @@ def router_for(root,db,require_session):
     @router.post('/assets',status_code=201)
     async def upload(file:UploadFile=File(...)):
         from PIL import Image,ImageOps,UnidentifiedImageError
-        data=await file.read(10*1024*1024+1)
-        if len(data)>10*1024*1024:raise HTTPException(413,'图片不能超过10MB')
+        data=await file.read(30*1024*1024+1)
+        if len(data)>30*1024*1024:raise HTTPException(413,'图片不能超过30MB')
         try:
             with Image.open(io.BytesIO(data)) as image:
                 if image.format not in ['PNG','JPEG','WEBP'] or image.width*image.height>20_000_000:raise ValueError()
@@ -157,4 +165,5 @@ def router_for(root,db,require_session):
         path.chmod(0o600)
         with db() as con:con.execute('INSERT INTO video_assets(id,user_id,name,path,created) VALUES(?,?,?,?,?)',(new,uid(),item['name'],str(path),time.time()))
         return {'asset_id':new,'name':item['name']}
+    register_routes(router,root,db,uid,canvas,resolve,public)
     return router

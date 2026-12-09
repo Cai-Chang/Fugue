@@ -23,10 +23,27 @@ def upload(client):
     assert response.status_code==201,response.text
     return response.json()
 
+
+@pytest.mark.parametrize('endpoint',['/api/v1/video/references','/api/v1/studio/assets'])
+def test_image_upload_30mb_boundary_and_pixel_guard(client,endpoint):
+    from PIL import Image
+    stream=io.BytesIO();Image.new('RGB',(32,32),'#91a8b7').save(stream,'PNG')
+    # Padding keeps the fixture cheap while exercising real multipart byte limits.
+    content=stream.getvalue();limit=30*1024*1024
+    response=client.post(endpoint,files={'file':('large.png',content+b'\0'*(limit-len(content)),'image/png')})
+    assert response.status_code==201,response.text
+    url=response.json().get('url')
+    assert len(client.get(url).content)<1024  # Re-encoding strips original padding.
+    oversized=client.post(endpoint,files={'file':('too-large.png',content+b'\0'*(limit+1-len(content)),'image/png')})
+    assert oversized.status_code==413 and '30MB' in oversized.json()['detail']
+    stream=io.BytesIO();Image.new('RGB',(5000,4100),'#91a8b7').save(stream,'PNG')
+    pixels=client.post(endpoint,files={'file':('too-many-pixels.png',stream.getvalue(),'image/png')})
+    assert pixels.status_code==422 and '像素' in pixels.json()['detail']
+
 def test_canvas_persistence_conflict_validation_and_owner(client):
     canvas=client.post('/api/v1/studio/canvases',json={'title':'庭院故事'});assert canvas.status_code==201
     cid=canvas.json()['id'];initial=client.get('/api/v1/studio/canvases/'+cid).json()
-    assert initial['document']=={'nodes':[],'pan_x':0,'pan_y':0,'zoom':1}
+    assert initial['document']=={'nodes':[],'edges':[],'pan_x':0,'pan_y':0,'zoom':1}
     value={'title':'庭院场景','version':0,'document':{'nodes':[{'id':'note-1','kind':'note','x':-300,'y':700,'width':320,'text':'<script>不会执行</script> 一个庭院里的故事'}],'pan_x':-50,'pan_y':90,'zoom':.8}}
     saved=client.put('/api/v1/studio/canvases/'+cid,json=value);assert saved.status_code==200 and saved.json()['version']==1
     restored=client.get('/api/v1/studio/canvases/'+cid).json();assert restored['document']['nodes'][0]['text']==value['document']['nodes'][0]['text']
@@ -41,6 +58,20 @@ def test_canvas_persistence_conflict_validation_and_owner(client):
     assert client.get('/api/v1/studio/canvases/'+cid).status_code==404
     assert client.put('/api/v1/studio/canvases/'+cid,json=value).status_code==404
     assert client.delete('/api/v1/studio/canvases/'+cid).status_code==404
+
+
+def test_canvas_sizes_persist_and_legacy_nodes_remain_valid(client):
+    cid=client.post('/api/v1/studio/canvases',json={'title':'尺寸测试'}).json()['id']
+    body={'title':'尺寸测试','version':0,'document':{'nodes':[{'id':'n1','kind':'note','width':430,'height':390,'text':'保留字号'}]}}
+    assert client.put('/api/v1/studio/canvases/'+cid,json=body).status_code==200
+    restored=client.get('/api/v1/studio/canvases/'+cid).json()['document']['nodes'][0]
+    assert (restored['width'],restored['height'],restored['text'])==(430,390,'保留字号')
+    for height in (0,119,1601,'bad'):
+        body['version']=1;body['document']['nodes'][0]['height']=height
+        assert client.put('/api/v1/studio/canvases/'+cid,json=body).status_code==422
+    body['document']['nodes'][0].pop('height');body['version']=1
+    assert client.put('/api/v1/studio/canvases/'+cid,json=body).status_code==200
+    assert client.get('/api/v1/studio/canvases/'+cid).json()['document']['nodes'][0]['height'] is None
 
 def test_owned_library_canvas_media_and_editor_reference_copy(client):
     asset=upload(client);key=asset['key'];assert 'path' not in asset and asset['kind']=='image'

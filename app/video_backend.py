@@ -88,8 +88,8 @@ def router_for(root,db,require_session):
     async def upload(file:UploadFile=File(...)):
         from PIL import Image,ImageOps,UnidentifiedImageError
         import io
-        content=await file.read(10*1024*1024+1)
-        if len(content)>10*1024*1024:raise HTTPException(413,'参考图片不能超过10MB')
+        content=await file.read(30*1024*1024+1)
+        if len(content)>30*1024*1024:raise HTTPException(413,'参考图片不能超过30MB')
         try:
             with Image.open(io.BytesIO(content)) as image:
                 if image.format not in ('PNG','JPEG','WEBP') or image.width*image.height>16_000_000:raise ValueError()

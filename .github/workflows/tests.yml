@@ -21,4 +21,4 @@ jobs:
       - run: python scripts/fetch_yue2_source.py
       - run: python -m pytest -q
       - run: for file in app/static/*.js; do node --check "$file"; done
-      - run: node --test tests/score_operations.test.cjs
+      - run: node --test tests/score_operations.test.cjs tests/canvas_resize.test.cjs
