@@ -1,0 +1,5 @@
+{
+  "backend": "/opt/videoclaw/backend",
+  "python": "/opt/videoclaw/.venv/bin/python",
+  "environment": {}
+}

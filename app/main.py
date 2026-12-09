@@ -187,7 +187,7 @@ async def worker():
         job=None
         with db() as con:
             con.execute('BEGIN IMMEDIATE')
-            row=con.execute("SELECT * FROM jobs WHERE state='queued' ORDER BY created LIMIT 1").fetchone()
+            row=con.execute("SELECT * FROM jobs WHERE state='queued' AND (type!='generate_yue2' OR NOT EXISTS(SELECT 1 FROM video_jobs WHERE state='running')) ORDER BY created LIMIT 1").fetchone()
             if row:
                 job=dict(row)
                 con.execute("UPDATE jobs SET state='running',stage='开始执行',updated=? WHERE id=?",(time.time(),job['id']))
@@ -205,10 +205,16 @@ async def worker():
 @asynccontextmanager
 async def lifespan(app):
     initialize()
+    from . import video_backend
+    video_backend.initialize(db)
     task=asyncio.create_task(worker())
+    video_task=asyncio.create_task(video_backend.worker(ROOT,db))
     yield
     task.cancel()
+    video_task.cancel()
     try: await task
+    except asyncio.CancelledError: pass
+    try: await video_task
     except asyncio.CancelledError: pass
 
 app=FastAPI(title='赋格 Fugue',version='0.3.0-fugue',lifespan=lifespan)
@@ -653,4 +659,6 @@ async def private_settings_validation(request:Request,exc:RequestValidationError
     if request.url.path=='/api/v1/lyrics-agent/settings':
         return JSONResponse(status_code=422,content={'detail':[{'loc':list(e['loc']),'msg':e['msg'],'type':e['type']} for e in exc.errors()]})
     return await request_validation_exception_handler(request,exc)
+from . import video_backend
+app.include_router(video_backend.router_for(ROOT,db,require_session))
 app.mount('/',StaticFiles(directory=Path(__file__).parent/'static',html=True),name='web')

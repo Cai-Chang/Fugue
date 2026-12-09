@@ -1,0 +1,258 @@
+"""Authenticated video assets and durable, serialized H3 tasks."""
+import asyncio,contextlib,hashlib,json,os,re,secrets,signal,time,uuid
+from pathlib import Path
+from typing import Literal
+from fastapi import APIRouter,Depends,File,HTTPException,UploadFile,Query
+from fastapi.responses import FileResponse
+from pydantic import BaseModel,Field
+from .video_references import infer_bindings
+
+RATIOS=['16:9','9:16','1:1','4:3','3:4']
+RESOLUTIONS=['480P','768P']
+STAGES={'waiting_gpu':'等待 GPU 空闲','loading_model':'加载 H3 模型','queued':'等待推理','encoding':'编码参考素材','sampling':'生成视频','decoding':'解码音视频','fetching':'保存视频','loading':'加载模型'}
+PROCESSES={}
+
+def config_path():return Path(os.environ.get('FUGUE_H3_CONFIG','/nonexistent/fugue-h3.json'))
+def configured():return config_path().is_file()
+def initialize(db):
+    with db() as con:
+        con.executescript('''CREATE TABLE IF NOT EXISTS video_assets(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,name TEXT NOT NULL,path TEXT NOT NULL,created REAL NOT NULL);
+        CREATE TABLE IF NOT EXISTS video_jobs(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,state TEXT NOT NULL,stage TEXT NOT NULL,input TEXT NOT NULL,output TEXT,error TEXT,created REAL NOT NULL,updated REAL NOT NULL,cancel INTEGER DEFAULT 0,progress INTEGER DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS video_removed_assets(id TEXT PRIMARY KEY);''')
+        con.execute("UPDATE video_jobs SET state='failed',stage='服务重启，任务已停止',error='请核对上次生成情况后手动重试',updated=? WHERE state='running'",(time.time(),))
+
+class Reference(BaseModel):
+    asset_id:str=Field(pattern=r'^[a-f0-9]{32}$')
+    tag:str=Field(pattern=r'^图[1-9][0-9]?$')
+    role:Literal['first','last','reference']='reference'
+class VideoRequest(BaseModel):
+    model:Literal['minimax-h3-int8']='minimax-h3-int8'
+    prompt:str=Field(min_length=1,max_length=6000)
+    ratio:str='16:9'
+    resolution:str='768P'
+    duration:int=Field(default=5,ge=5,le=15)
+    seed:int=Field(default=42,ge=0,le=2147483647)
+    references:list[Reference]=Field(default_factory=list,max_length=8)
+
+def prepare(body,lookup):
+    if body.ratio not in RATIOS or body.resolution not in RESOLUTIONS:raise HTTPException(422,'该模型不支持此画幅或清晰度')
+    if not body.prompt.strip():raise HTTPException(422,'请输入视频描述')
+    tags=[r.tag for r in body.references]
+    if len(tags)!=len(set(tags)) or len({r.asset_id for r in body.references})!=len(tags):raise HTTPException(422,'参考图或引用名称重复')
+    bindings=infer_bindings(body.prompt,body.references)
+    if body.references and not bindings:raise HTTPException(422,'已上传的图片尚未引用，请在描述中使用 @图N，或移除图片后进行纯文字生成')
+    resolved=[Reference(**item) for item in bindings]
+    paths={r.tag:lookup(r.asset_id) for r in body.references}
+    # @图N resolves to a specific native conditioning index or keyframe role.
+    prompt=body.prompt;index=0
+    for ref in resolved:
+        index+=ref.role=='reference'
+        replacement={'first':'首帧画面','last':'尾帧画面','reference':f'参考图{index}'}[ref.role]
+        prompt=re.sub(re.escape('@'+ref.tag)+r'(?![0-9])',lambda _:replacement,prompt)
+    value=body.model_dump();value['references']=bindings;value.update(compiled_prompt=prompt,first=None,last=None,reference_paths=[])
+    for ref in resolved:
+        if ref.role=='reference':value['reference_paths'].append(paths[ref.tag])
+        else:value[ref.role]=paths[ref.tag]
+    value['workflow']='reference' if value['reference_paths'] else 'first_last'
+    return value
+
+def router_for(root,db,require_session):
+    from . import accounts
+    router=APIRouter(prefix='/api/v1/video',dependencies=[Depends(require_session)])
+    def uid():return accounts.current_user.get()['id']
+    def asset(aid,con=None,history=False):
+        if con is None:
+            with db() as connection:return asset(aid,connection,history)
+        row=con.execute('SELECT a.*,EXISTS(SELECT 1 FROM video_removed_assets r WHERE r.id=a.id) AS removed FROM video_assets a WHERE a.id=? AND a.user_id=?',(aid,uid())).fetchone()
+        if not row or (row['removed'] and not history) or not Path(row['path']).is_file():raise HTTPException(404,'参考图片不存在或已移除，请重新上传')
+        return row
+    def job(jid):
+        with db() as con:row=con.execute('SELECT * FROM video_jobs WHERE id=? AND user_id=?',(jid,uid())).fetchone()
+        if not row:raise HTTPException(404,'视频任务不存在')
+        return row
+    @router.get('/models')
+    def models():return {'models':[{'id':'minimax-h3-int8','name':'MiniMax H3 · INT8','ready':configured(),'ratios':RATIOS,'resolutions':RESOLUTIONS,'duration_min':5,'duration_max':15,'reference_limit':6,'roles':['first','last','reference']}], 'ready':configured()}
+    @router.post('/interpret')
+    def interpret(body:VideoRequest):
+        for ref in body.references:asset(ref.asset_id)
+        bindings=infer_bindings(body.prompt,body.references)
+        return {'bindings':bindings,'unused':[ref.tag for ref in body.references if ref.tag not in {item['tag'] for item in bindings}]}
+    @router.post('/references',status_code=201)
+    async def upload(file:UploadFile=File(...)):
+        from PIL import Image,ImageOps,UnidentifiedImageError
+        import io
+        content=await file.read(10*1024*1024+1)
+        if len(content)>10*1024*1024:raise HTTPException(413,'参考图片不能超过10MB')
+        try:
+            with Image.open(io.BytesIO(content)) as image:
+                if image.format not in ('PNG','JPEG','WEBP') or image.width*image.height>16_000_000:raise ValueError()
+                image=ImageOps.exif_transpose(image);image.load();image=image.convert('RGB')
+        except (UnidentifiedImageError,OSError,ValueError,Image.DecompressionBombError):raise HTTPException(422,'请选择有效的 PNG、JPEG 或 WebP 图片，最大1600万像素') from None
+        aid=secrets.token_hex(16);folder=root/'video'/'references'/uid();folder.mkdir(parents=True,exist_ok=True)
+        path=folder/(aid+'.png');image.save(path,'PNG');path.chmod(0o600)
+        name=Path(file.filename or '参考图').name[:120]
+        with db() as con:con.execute('INSERT INTO video_assets(id,user_id,name,path,created) VALUES(?,?,?,?,?)',(aid,uid(),name,str(path),time.time()))
+        return {'id':aid,'name':name,'url':'/api/v1/video/references/'+aid}
+    @router.get('/references/{aid}')
+    def preview(aid:str):return FileResponse(asset(aid)['path'],media_type='image/png',headers={'Cache-Control':'private, no-store'})
+    @router.delete('/references/{aid}')
+    def remove_reference(aid:str):
+        with db() as con:
+            # Serialize removal with job snapshot creation; no accepted task can
+            # lose its image between validation and being written to the queue.
+            con.execute('BEGIN IMMEDIATE')
+            row=con.execute('SELECT * FROM video_assets WHERE id=? AND user_id=?',(aid,uid())).fetchone()
+            if not row:return {'removed':True,'retained_for_history':False}
+            used=bool(con.execute("SELECT 1 FROM video_jobs j, json_each(j.input,'$.references') r WHERE j.user_id=? AND json_extract(r.value,'$.asset_id')=? LIMIT 1",(uid(),aid)).fetchone())
+            if used:con.execute('INSERT OR IGNORE INTO video_removed_assets(id) VALUES(?)',(aid,))
+            else:
+                # Leave the row available if filesystem cleanup fails.
+                Path(row['path']).unlink(missing_ok=True)
+                con.execute('DELETE FROM video_removed_assets WHERE id=?',(aid,))
+                con.execute('DELETE FROM video_assets WHERE id=? AND user_id=?',(aid,uid()))
+        return {'removed':True,'retained_for_history':used}
+    @router.post('/jobs',status_code=202)
+    def submit(body:VideoRequest):
+        if not configured():raise HTTPException(503,'H3 推理服务尚未配置')
+        jid=uuid.uuid4().hex;now=time.time()
+        with db() as con:
+            con.execute('BEGIN IMMEDIATE')
+            value=prepare(body,lambda aid:asset(aid,con)['path'])
+            if con.execute("SELECT 1 FROM video_jobs WHERE user_id=? AND state IN ('queued','running')",(uid(),)).fetchone():raise HTTPException(409,'已有视频任务在处理，请等待或取消')
+            con.execute('INSERT INTO video_jobs(id,user_id,state,stage,input,created,updated) VALUES(?,?,?,?,?,?,?)',(jid,uid(),'queued','等待生成',json.dumps(value,ensure_ascii=False),now,now))
+        return {'id':jid}
+    def public(row):
+        value=json.loads(row['input']);return {k:row[k] for k in ['id','state','stage','error','created','updated','progress']}|{'prompt':value['prompt'],'model':value['model'],'ratio':value['ratio'],'resolution':value['resolution'],'duration':value['duration'],'seed':value.get('seed',42),'references':value['references'],'url':'/api/v1/video/jobs/'+row['id']+'/output' if row['state']=='succeeded' else None}
+    @router.get('/history')
+    def history(offset:int=Query(0,ge=0),limit:int=Query(24,ge=1,le=60),q:str=Query('',max_length=100),state:Literal['all','succeeded','running','failed','canceled']='all'):
+        where='user_id=?';params=[uid()]
+        if q.strip():
+            where+=" AND instr(lower(json_extract(input,'$.prompt')),lower(?))>0";params.append(q.strip())
+        if state=='running':where+=" AND state IN ('queued','running')"
+        elif state!='all':where+=' AND state=?';params.append(state)
+        with db() as con:
+            total=con.execute('SELECT COUNT(*) FROM video_jobs WHERE '+where,params).fetchone()[0]
+            items=[public(row) for row in con.execute('SELECT * FROM video_jobs WHERE '+where+' ORDER BY created DESC,id DESC LIMIT ? OFFSET ?',(*params,limit,offset))]
+        return {'items':items,'total':total,'offset':offset,'limit':limit}
+    @router.get('/jobs')
+    def jobs():
+        with db() as con:return [public(r) for r in con.execute('SELECT * FROM video_jobs WHERE user_id=? ORDER BY created DESC LIMIT 50',(uid(),))]
+    @router.get('/jobs/{jid}')
+    def detail(jid:str):return public(job(jid))
+    @router.post('/jobs/{jid}/references')
+    def restore_references(jid:str):
+        import shutil
+        source=job(jid);references=json.loads(source['input'])['references'];created=[];result=[]
+        try:
+            with db() as con:
+                con.execute('BEGIN IMMEDIATE')
+                for ref in references:
+                    original=asset(ref['asset_id'],con,history=True);aid=secrets.token_hex(16)
+                    path=root/'video'/'references'/uid()/(aid+'.png');path.parent.mkdir(parents=True,exist_ok=True)
+                    created.append(path);shutil.copyfile(original['path'],path);path.chmod(0o600)
+                    con.execute('INSERT INTO video_assets(id,user_id,name,path,created) VALUES(?,?,?,?,?)',(aid,uid(),original['name'],str(path),time.time()))
+                    result.append({**ref,'asset_id':aid,'name':original['name']})
+        except Exception:
+            for path in created:path.unlink(missing_ok=True)
+            raise
+        return {'references':result}
+    @router.post('/jobs/{jid}/regenerate',status_code=202)
+    def regenerate(jid:str):
+        if not configured():raise HTTPException(503,'H3 推理服务尚未配置')
+        source=job(jid);value=json.loads(source['input'])
+        if source['state'] in ('queued','running'):raise HTTPException(409,'当前版本仍在生成，请等待完成')
+        if value['ratio'] not in RATIOS or value['resolution'] not in RESOLUTIONS or not 5<=value['duration']<=15:raise HTTPException(422,'该历史版本的参数当前不受支持')
+        # Guarantee a different seed even if the random draw matches the source.
+        seed=(value.get('seed',42)+1+secrets.randbelow(2147483647))%2147483648
+        value.update(first=None,last=None,reference_paths=[],seed=seed,regenerate_of=jid)
+        new=uuid.uuid4().hex;now=time.time()
+        with db() as con:
+            con.execute('BEGIN IMMEDIATE')
+            for ref in value['references']:
+                path=asset(ref['asset_id'],con,history=True)['path']
+                if ref['role']=='reference':value['reference_paths'].append(path)
+                else:value[ref['role']]=path
+            if con.execute("SELECT 1 FROM video_jobs WHERE user_id=? AND state IN ('queued','running')",(uid(),)).fetchone():raise HTTPException(409,'已有视频任务在处理，请等待或取消')
+            con.execute('INSERT INTO video_jobs(id,user_id,state,stage,input,created,updated) VALUES(?,?,?,?,?,?,?)',(new,uid(),'queued','等待重新生成',json.dumps(value,ensure_ascii=False),now,now))
+        return {'id':new,'source_id':jid}
+    @router.get('/jobs/{jid}/poster')
+    async def poster(jid:str):
+        import shutil,subprocess
+        row=job(jid)
+        if row['state']!='succeeded' or not row['output'] or not Path(row['output']).is_file():raise HTTPException(404,'预览图尚未生成')
+        target=Path(row['output']).with_name('poster.jpg')
+        if not target.exists():
+            binary=shutil.which(os.environ.get('FFMPEG_BINARY','ffmpeg'))
+            if not binary:raise HTTPException(503,'预览图暂不可用')
+            temporary=target.with_name('.poster-'+secrets.token_hex(6)+'.jpg')
+            try:
+                result=await asyncio.to_thread(subprocess.run,[binary,'-nostdin','-v','error','-y','-i',row['output'],'-frames:v','1','-vf','scale=480:-2',str(temporary)],capture_output=True,timeout=20)
+                if result.returncode or not temporary.exists():raise HTTPException(503,'预览图暂不可用')
+                temporary.replace(target)
+            except subprocess.TimeoutExpired:raise HTTPException(503,'预览图暂不可用') from None
+            finally:temporary.unlink(missing_ok=True)
+        return FileResponse(target,media_type='image/jpeg',headers={'Cache-Control':'private, max-age=300'})
+    @router.post('/jobs/{jid}/cancel')
+    def cancel(jid:str):
+        row=job(jid)
+        if row['state'] in ('queued','running'):
+            with db() as con:con.execute("UPDATE video_jobs SET cancel=1,state=CASE WHEN state='queued' THEN 'canceled' ELSE state END,stage='正在取消',updated=? WHERE id=?",(time.time(),jid))
+        return {'ok':True}
+    @router.get('/jobs/{jid}/output')
+    def output(jid:str,download:bool=False):
+        row=job(jid)
+        if row['state']!='succeeded' or not row['output'] or not Path(row['output']).is_file():raise HTTPException(404,'视频尚未生成')
+        return FileResponse(row['output'],media_type='video/mp4',filename='赋格视频-'+jid[:8]+'.mp4' if download else None,headers={'Cache-Control':'private, no-store'})
+    return router
+
+async def worker(root,db):
+    def update(jid,**values):
+        values['updated']=time.time()
+        with db() as con:con.execute('UPDATE video_jobs SET '+','.join(k+'=?' for k in values)+' WHERE id=?',(*values.values(),jid))
+    while True:
+        with db() as con:
+            con.execute('BEGIN IMMEDIATE');row=con.execute("SELECT * FROM video_jobs WHERE state='queued' AND NOT EXISTS(SELECT 1 FROM jobs WHERE type='generate_yue2' AND state='running') ORDER BY created LIMIT 1").fetchone()
+            if row:con.execute("UPDATE video_jobs SET state='running',stage='准备视频生成',updated=? WHERE id=?",(time.time(),row['id']))
+        if not row:await asyncio.sleep(1);continue
+        jid=row['id'];process=None
+        try:
+            config=json.loads(config_path().read_text());data=json.loads(row['input']);folder=root/'video'/'jobs'/jid;folder.mkdir(parents=True,exist_ok=True)
+            request=folder/'request.json';destination=folder/'video.mp4'
+            request.write_text(json.dumps({'prompt':data['compiled_prompt'],'first':data['first'],'last':data['last'],'references':data['reference_paths'],'output':str(destination),'ratio':data['ratio'],'resolution':data['resolution'],'duration':data['duration'],'seed':data['seed']},ensure_ascii=False));request.chmod(0o600)
+            process=await asyncio.create_subprocess_exec(config['python'],str(Path(__file__).with_name('h3_bridge.py')),str(request),stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE,env={**os.environ,'FUGUE_H3_CONFIG':str(config_path())},start_new_session=True)
+            PROCESSES[jid]=process
+            async def consume(stream,error=False):
+                tail=[]
+                while line:=await stream.readline():
+                    text=line.decode(errors='replace').strip()
+                    if error:tail=(tail+[text])[-15:]
+                    else:
+                        try:event=json.loads(text)
+                        except ValueError:continue
+                        if event.get('stage'):update(jid,stage=STAGES.get(event['stage'],'H3 正在处理'),progress=max(0,min(99,int(event.get('percent') or 0))))
+                return tail
+            readers=[asyncio.create_task(consume(process.stdout)),asyncio.create_task(consume(process.stderr,True))]
+            started=time.monotonic();canceled=False
+            while process.returncode is None:
+                with db() as con:cancel=con.execute('SELECT cancel FROM video_jobs WHERE id=?',(jid,)).fetchone()['cancel']
+                if cancel or time.monotonic()-started>7200:
+                    canceled=bool(cancel);os.killpg(process.pid,signal.SIGTERM)
+                    try:await asyncio.wait_for(process.wait(),15)
+                    except asyncio.TimeoutError:os.killpg(process.pid,signal.SIGKILL);await process.wait()
+                    break
+                await asyncio.sleep(.5)
+            await process.wait();results=await asyncio.gather(*readers)
+            with db() as con:canceled=canceled or bool(con.execute('SELECT cancel FROM video_jobs WHERE id=?',(jid,)).fetchone()['cancel'])
+            if canceled:update(jid,state='canceled',stage='已取消')
+            elif process.returncode:raise RuntimeError('H3 生成失败，请查看服务日志。'+(' '+results[1][-1][:180] if results[1] else ''))
+            elif not destination.is_file() or destination.stat().st_size<100:raise RuntimeError('H3 未返回有效视频')
+            else:update(jid,state='succeeded',stage='生成完成',output=str(destination),progress=100)
+        except asyncio.CancelledError:
+            if process and process.returncode is None:
+                with contextlib.suppress(ProcessLookupError):os.killpg(process.pid,signal.SIGTERM)
+                try:await asyncio.wait_for(process.wait(),15)
+                except asyncio.TimeoutError:
+                    with contextlib.suppress(ProcessLookupError):os.killpg(process.pid,signal.SIGKILL)
+            raise
+        except Exception as exc:update(jid,state='failed',stage='生成失败',error=str(exc)[:400])
+        finally:PROCESSES.pop(jid,None)

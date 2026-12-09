@@ -46,3 +46,9 @@ Thumbs.db
 
 # Per-account model credentials
 **/llm-secrets/
+
+# Private H3 installation configuration and generated videos
+config/h3-service.json
+*.mp4
+*.webm
+*.mkv
