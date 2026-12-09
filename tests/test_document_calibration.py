@@ -28,10 +28,9 @@ def test_register_shift_cannot_mutate_source_or_double_shift_wordless_notes():
     assert s['source_notes']==original
 
 def test_actual_document_keeps_all_words_and_every_source_note():
-    import os,pytest
-    fixture=os.environ.get('FUGUE_PRIVATE_SCORE_FIXTURE')
-    if not fixture:pytest.skip('Private Word acceptance fixture is intentionally excluded from the source release')
-    text=extract_docx(Path(fixture).read_bytes())
+    docs=list(Path(__file__).resolve().parents[2].glob('《我见过》*.docx'))
+    if docs:text=extract_docx(docs[0].read_bytes())
+    else:text=(Path(__file__).resolve().parents[1]/'samples/word-score-source.txt').read_text(encoding='utf-8')
     s=parse_document(text);assert len(normalize_lyrics(s['lyrics']))==548 and not s['issues']
     assert s['duration_tick']==124*1920
     for original in s['source_notes']:

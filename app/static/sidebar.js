@@ -1,9 +1,10 @@
 /* Shared navigation behavior for music and video. */
 (()=>{
   const sidebar=document.querySelector('.fugue-sidebar');if(!sidebar)return;
-  const history=location.pathname==='/video-history.html',video=location.pathname==='/video.html'||history;
+  const history=location.pathname==='/video-history.html',video=location.pathname==='/video.html'||history||location.pathname==='/canvas.html';
   sidebar.querySelectorAll('[data-space]').forEach(link=>{const active=link.dataset.space===(video?'video':'music');link.classList.toggle('active',active);if(active)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current')});
-  if(history){sidebar.querySelector('[data-space="video"]').removeAttribute('aria-current');const link=sidebar.querySelector('a[href="/video-history.html"]');link?.classList.add('active');link?.setAttribute('aria-current','page')}
+  if(history){sidebar.querySelector('[data-space="video"]').removeAttribute('aria-current');const link=sidebar.querySelector(new URLSearchParams(location.search).get('kind')==='image'?'a[href="/video-history.html?kind=image"]':'a[href="/video-history.html"]');link?.classList.add('active');link?.setAttribute('aria-current','page')}
+  if(location.pathname==='/canvas.html'){sidebar.querySelector('[data-space="video"]').removeAttribute('aria-current');const link=sidebar.querySelector('a[href="/canvas.html"]');link?.classList.add('active');link?.setAttribute('aria-current','page')}
   const toggle=document.getElementById('toggleSidebar');
   function apply(collapsed){document.body.dataset.sidebar=collapsed?'collapsed':'expanded';toggle.setAttribute('aria-expanded',String(!collapsed));toggle.setAttribute('aria-label',collapsed?'展开侧边栏':'收起侧边栏');toggle.title=collapsed?'展开侧边栏':'收起侧边栏'}
   try{apply(localStorage.getItem('fugue.sidebar')==='collapsed')}catch{apply(false)}

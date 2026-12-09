@@ -207,6 +207,8 @@ async def lifespan(app):
     initialize()
     from . import video_backend
     video_backend.initialize(db)
+    from . import studio_workspace
+    studio_workspace.initialize(db)
     task=asyncio.create_task(worker())
     video_task=asyncio.create_task(video_backend.worker(ROOT,db))
     yield
@@ -661,4 +663,6 @@ async def private_settings_validation(request:Request,exc:RequestValidationError
     return await request_validation_exception_handler(request,exc)
 from . import video_backend
 app.include_router(video_backend.router_for(ROOT,db,require_session))
+from . import studio_workspace
+app.include_router(studio_workspace.router_for(ROOT,db,require_session))
 app.mount('/',StaticFiles(directory=Path(__file__).parent/'static',html=True),name='web')

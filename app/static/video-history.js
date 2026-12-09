@@ -3,13 +3,15 @@
   const {api,node,active,status,metadata,viewer}=FugueVideo,$=id=>document.getElementById(id);
   let offset=0,total=0,sequence=0,poll=null,searchTimer=null,selected=null,busy=false,submitting=false;
   const limit=24;
+  const kind=new URLSearchParams(location.search).get('kind')==='image'?'image':'video',label=kind==='image'?'图片':'视频';
+  document.title='赋格 · '+label+'生成记录';document.querySelector('.history-heading h1').textContent=label+'生成记录';$('historyDialogTitle').textContent=label+'预览';$('historySearch').placeholder='搜索'+label+'描述';document.querySelectorAll('a[href="/video.html"]').forEach(link=>link.href=kind==='image'?'/video.html?mode=image':'/video.html');document.querySelector('.topbar>span').lastChild.textContent=' '+label+'生成记录';
   function notice(message){$('notice').textContent=message;$('notice').hidden=false;setTimeout(()=>$('notice').hidden=true,4500)}
   async function regenerate(job){if(submitting)return;submitting=true;try{const result=await api('/jobs/'+job.id+'/regenerate',{method:'POST'});location.assign('/video.html?job='+result.id)}catch(error){notice(error.message)}finally{submitting=false}}
   async function show(job){selected=job;viewer($('historyPreview'),job,{restore:item=>location.assign('/video.html?reuse='+item.id),regenerate,busy,cancel:async item=>{try{await api('/jobs/'+item.id+'/cancel',{method:'POST'});await load()}catch(error){notice(error.message)}}});if(!$('historyDialog').open)$('historyDialog').showModal()}
   async function load(){
     const version=++sequence;clearTimeout(poll);
     try{
-      const [data,current]=await Promise.all([api('/history?'+new URLSearchParams({offset,limit,q:$('historySearch').value,state:$('historyState').value})),api('/history?state=running&limit=1')]);
+      const [data,current]=await Promise.all([api('/history?'+new URLSearchParams({offset,limit,kind,q:$('historySearch').value,state:$('historyState').value})),api('/history?state=running&limit=1')]);
       if(version!==sequence)return;total=data.total;busy=current.total>0;
       if(offset>=total&&offset>0){offset=Math.max(0,Math.ceil(total/limit)-1)*limit;return load()}
       $('historyCount').textContent='共 '+total+' 条记录';$('historyPage').textContent=(Math.floor(offset/limit)+1)+' / '+Math.max(1,Math.ceil(total/limit));$('historyPrev').disabled=offset===0;$('historyNext').disabled=offset+limit>=total;
@@ -17,7 +19,7 @@
       if(!data.items.length)grid.append(node('p','history-empty',$('historySearch').value||$('historyState').value!=='all'?'没有匹配的记录，试试其他条件。':'还没有生成记录。从一句描述开始第一次创作吧。'));
       data.items.forEach(job=>{
         const card=node('article','history-card'),button=node('button'),thumb=node('div','history-thumb'),copy=node('div','history-card-copy');button.type='button';button.setAttribute('aria-label','预览：'+job.prompt);
-        if(job.state==='succeeded'){const image=node('img');image.src='/api/v1/video/jobs/'+job.id+'/poster';image.loading='lazy';image.alt='生成视频的首帧预览';image.onerror=()=>{image.hidden=true};thumb.append(image)}
+        if(job.state==='succeeded'){const image=node('img');image.src='/api/v1/video/jobs/'+job.id+'/poster';image.loading='lazy';image.alt=job.kind==='image'?'生成图片预览':'生成视频的首帧预览';image.onerror=()=>{image.hidden=true};thumb.append(image)}
         thumb.append(node('span','',status(job)));copy.append(node('strong','',job.prompt),node('p','',metadata(job)),node('p','',new Date(job.created*1000).toLocaleString('zh-CN',{hour12:false})));button.append(thumb,copy);button.onclick=()=>show(job);card.append(button);grid.append(card);
       });
       if(selected&&$('historyDialog').open){const updated=data.items.find(job=>job.id===selected.id)||await api('/jobs/'+selected.id);if(version===sequence)show(updated)}
