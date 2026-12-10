@@ -172,9 +172,19 @@ window.CanvasWorkflow={create(options){
   }
   document.querySelectorAll('[data-workflow-tab]').forEach(b=>b.onclick=()=>showPanel(b.dataset.workflowTab));$('closeWorkflowPanel').onclick=()=>$('workflowPanel').hidden=true;
   document.querySelectorAll('[data-add-node]').forEach(b=>b.onclick=()=>{try{const p=options.center();addNode(b.dataset.addNode,{x:p.x-160,y:p.y-100})}catch(e){notice(e.message)}});
-  $('addImageWorkflow').onclick=addTemplate;$('workflowUpload').onclick=()=>$('canvasImageUpload').click();
+  $('addImageWorkflow').onclick=addTemplate;$('uploadCanvasImage').onclick=()=>$('canvasImageUpload').click();
   let searchTimer;$('workflowAssetSearch').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{assetOffset=0;loadAssets()},250)};$('workflowAssetKind').onchange=()=>{assetOffset=0;loadAssets()};$('workflowAssetPrev').onclick=()=>{assetOffset=Math.max(0,assetOffset-12);loadAssets()};$('workflowAssetNext').onclick=()=>{assetOffset+=12;loadAssets()};
   options.plane.addEventListener('canvas:geometry',()=>draw());
   window.addEventListener('keydown',e=>{if(e.key==='Escape'){clearWire();closeWireMenu();planeClearDrop()}});
-  return {decorate,renderNode,draw,loaded,showAssets:()=>showPanel('assets')};
+  function focusNode(kind){
+    let item=doc().nodes.find(n=>n.kind===kind);
+    if(!item){
+      const p=options.center(),anchor=doc().nodes.find(n=>n.kind==='style')||doc().nodes.find(n=>n.kind==='note');let point={x:p.x-150,y:p.y-100};
+      if(anchor)point=kind==='image_generator'?{x:anchor.x+470,y:anchor.y+90}:{x:anchor.x,y:anchor.y+330};
+      item=addNode(kind,point);if(kind==='image_generator')for(const sourceKind of ['note','style']){const source=doc().nodes.find(n=>n.kind===sourceKind);if(source)connect(source.id,item.id)}
+    }
+    $('workflowPanel').hidden=true;const stage=$('canvasStage');doc().pan_x=stage.clientWidth/2-(item.x+item.width/2)*doc().zoom;doc().pan_y=stage.clientHeight/2-(item.y+170)*doc().zoom;options.render();options.select(item.id);options.dirty();
+    const card=options.plane.querySelector(`[data-node-id="${item.id}"]`);if(kind==='style')card.querySelector('.workflow-style-picker').click();else card.querySelector('textarea')?.focus();
+  }
+  return {decorate,renderNode,draw,loaded,focusNode,showAssets:()=>showPanel('assets')};
 }};

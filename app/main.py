@@ -209,6 +209,8 @@ async def lifespan(app):
     video_backend.initialize(db)
     from . import studio_workspace
     studio_workspace.initialize(db)
+    from . import gallery
+    gallery.initialize(db)
     task=asyncio.create_task(worker())
     video_task=asyncio.create_task(video_backend.worker(ROOT,db))
     yield
@@ -665,4 +667,6 @@ from . import video_backend
 app.include_router(video_backend.router_for(ROOT,db,require_session))
 from . import studio_workspace
 app.include_router(studio_workspace.router_for(ROOT,db,require_session))
+from . import gallery
+app.include_router(gallery.router_for(ROOT,db,require_session))
 app.mount('/',StaticFiles(directory=Path(__file__).parent/'static',html=True),name='web')

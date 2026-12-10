@@ -1,0 +1,16 @@
+.canvas-page .canvas-title-group{flex:1;min-width:0;flex-wrap:nowrap;gap:13px}
+.canvas-page .canvas-title-group>a{flex:none}
+.canvas-name-status{display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:calc(100% - 90px);flex:0 1 auto}
+.canvas-page .canvas-name-status #canvasTitle{padding:5px 2px;min-width:14px;max-width:calc(100% - 27px);flex:0 1 auto;box-sizing:border-box}
+.canvas-page #canvasSaveStatus{position:relative;display:inline-flex;align-items:center;justify-content:center;width:22px;height:25px;min-width:22px;flex:0 0 22px!important;padding:0;margin:0;outline-offset:2px;cursor:help}
+.canvas-page #canvasSaveStatus svg{display:block;width:20px;height:20px;stroke:#969b9a!important;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round;transition:stroke .16s}
+.canvas-page #canvasSaveStatus[data-saved=true] svg{stroke:#19a65b!important}
+#canvasSaveStatus .cloud-check{opacity:0}
+#canvasSaveStatus[data-saved=true] .cloud-check{opacity:1}
+.canvas-page #canvasSaveLabel{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.canvas-title-measure{position:fixed;left:-10000px;top:0;visibility:hidden;white-space:pre;pointer-events:none;width:max-content}
+#canvasSaveStatus::after{content:attr(data-tooltip);position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);padding:7px 10px;background:#fffffc;border:1px solid #dfded5;border-radius:7px;color:#000;font-size:11px;line-height:1.5;white-space:nowrap;box-shadow:0 4px 16px #302c1914;opacity:0;visibility:hidden;pointer-events:none;z-index:50}
+#canvasSaveStatus:hover::after,#canvasSaveStatus:focus-visible::after{opacity:1;visibility:visible}
+.canvas-page .canvas-actions{flex:none}
+@media(max-width:700px){.canvas-page .canvas-title-group{gap:8px;align-items:center}.canvas-name-status{max-width:calc(100% - 68px)}.canvas-page .canvas-name-status #canvasTitle{font-size:15px}.canvas-page #canvasSaveStatus{width:21px;min-width:21px;flex-basis:21px!important}.canvas-page #canvasSaveStatus svg{width:18px;height:18px}}
+@media(prefers-reduced-motion:reduce){.canvas-page #canvasSaveStatus svg{transition:none}}

@@ -18,6 +18,7 @@ window.FugueVideo=(()=>{
     if(job.references?.length)description.append(node('p','result-metadata',job.references.map(ref=>'@'+ref.tag+' '+({first:'首帧',last:'尾帧',reference:'参考图'}[ref.role]||'参考图')).join(' · ')));
     const controls=node('div','result-actions');
     if(job.state==='succeeded'){const download=node('a','result-download',job.kind==='image'?'↓ 下载 PNG':'↓ 下载 MP4');download.href='/api/v1/video/jobs/'+job.id+'/output?download=true';controls.append(download)}
+    if(job.state==='succeeded'){const publish=node('button','result-secondary result-publish','发布到灵感广场');publish.type='button';publish.onclick=()=>window.FugueGallery?.publish(job);controls.append(publish)}
     if(actions.restore){const restore=node('button','result-secondary','载入创作参数');restore.type='button';restore.onclick=()=>actions.restore(job);controls.append(restore)}
     if(!active(job)&&actions.regenerate){const rerun=node('button','result-primary','再生成一次');rerun.type='button';rerun.dataset.resultRerun='true';rerun.disabled=!!actions.busy;rerun.title='沿用此版本的描述、图片绑定与参数，换一个随机种子；保留原结果';rerun.onclick=()=>actions.regenerate(job);controls.append(rerun)}
     if(active(job)&&actions.cancel){const cancel=node('button','result-secondary','取消任务');cancel.type='button';cancel.onclick=()=>actions.cancel(job);controls.append(cancel)}

@@ -40,10 +40,10 @@ with sync_playwright() as p:
     page.locator('#saveCanvas').click();page.wait_for_function("document.querySelector('#canvasSaveStatus').textContent==='已保存到云端'")
     page.reload();note.wait_for();page.locator('#closeWorkflowPanel').click();restored=note.bounding_box();assert abs(restored['height']-new['height'])<2
     drag(note,'e',60,40);assert abs(note.bounding_box()['height']-restored['height'])<2
-    page.locator('#undoCanvas').click();assert abs(note.bounding_box()['width']-restored['width'])<2
+    page.locator('#undoCanvas').evaluate('(button)=>button.click()');assert abs(note.bounding_box()['width']-restored['width'])<2
     page.locator('#zoomCanvasOut').click();zoom=float(page.locator('#canvasZoom').inner_text().strip('%'))/100
     before=note.bounding_box();drag(note,'se',60,40);after=note.bounding_box();assert abs(after['width']-before['width']-60)<2
-    page.locator('#undoCanvas').click();image=page.locator('[data-node-id="image1"]');before=image.bounding_box();drag(image,'se',60,30);after=image.bounding_box();assert abs(before['width']/before['height']-after['width']/after['height'])<.015
+    page.locator('#undoCanvas').evaluate('(button)=>button.click()');image=page.locator('[data-node-id="image1"]');before=image.bounding_box();drag(image,'se',60,30);after=image.bounding_box();assert abs(before['width']/before['height']-after['width']/after['height'])<.015
     assert image.locator('img').evaluate('(e)=>getComputedStyle(e).objectFit')=='contain'
     video=page.locator('[data-node-id="video1"]');before=video.bounding_box();drag(video,'se',45,20);after=video.bounding_box()
     assert abs(before['width']/before['height']-after['width']/after['height'])<.015

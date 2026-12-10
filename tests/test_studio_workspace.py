@@ -43,7 +43,7 @@ def test_image_upload_30mb_boundary_and_pixel_guard(client,endpoint):
 def test_canvas_persistence_conflict_validation_and_owner(client):
     canvas=client.post('/api/v1/studio/canvases',json={'title':'庭院故事'});assert canvas.status_code==201
     cid=canvas.json()['id'];initial=client.get('/api/v1/studio/canvases/'+cid).json()
-    assert initial['document']=={'nodes':[],'edges':[],'pan_x':0,'pan_y':0,'zoom':1}
+    assert initial['document']=={'guide':None,'nodes':[],'edges':[],'pan_x':0,'pan_y':0,'zoom':1}
     value={'title':'庭院场景','version':0,'document':{'nodes':[{'id':'note-1','kind':'note','x':-300,'y':700,'width':320,'text':'<script>不会执行</script> 一个庭院里的故事'}],'pan_x':-50,'pan_y':90,'zoom':.8}}
     saved=client.put('/api/v1/studio/canvases/'+cid,json=value);assert saved.status_code==200 and saved.json()['version']==1
     restored=client.get('/api/v1/studio/canvases/'+cid).json();assert restored['document']['nodes'][0]['text']==value['document']['nodes'][0]['text']

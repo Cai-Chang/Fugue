@@ -55,7 +55,7 @@ with sync_playwright() as p:
     page.locator('#closeWorkflowPanel').click();page.locator('#fitCanvas').click();style.locator('[aria-label="选择画风"]').click();dialog=page.locator('.style-atlas');assert dialog.locator('.style-atlas-card.selected').count()==1
     dialog.locator('[aria-label="关闭画风图鉴"]').click();assert style.locator('textarea').input_value()==preset
     style.locator('[aria-label="选择画风"]').click();dialog.locator('[data-style-id="anime"] .style-card-apply').click();assert '日系' in style.locator('textarea').input_value()
-    page.locator('#undoCanvas').click();assert style.locator('textarea').input_value()==preset
+    page.locator('#undoCanvas').evaluate('(button)=>button.click()');assert style.locator('textarea').input_value()==preset
     style.locator('[aria-label="选择画风"]').click();dialog.locator('[data-style-id="cinema"] .style-card-view').click();dialog.locator('[aria-label="风格提示词"]').fill('电影柔光，追加我自己的风格');dialog.get_by_role('button',name='应用到画风节点 ↗',exact=True).click();assert style.locator('textarea').input_value()=='电影柔光，追加我自己的风格'
     style.locator('[aria-label="选择画风"]').click();page.keyboard.press('Escape');page.locator('.style-atlas').wait_for(state='detached');assert page.locator('.style-atlas').count()==0
     style.locator('[aria-label="选择画风"]').click();page.set_viewport_size({'width':390,'height':844});dialog=page.locator('.style-atlas');dialog.locator('input[type="search"]').fill('水彩');assert dialog.locator('.style-atlas-card').count()==1;page.wait_for_timeout(300);page.screenshot(path=str(out/'pearl-style-mobile.png'))

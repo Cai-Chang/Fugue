@@ -1,0 +1,14 @@
+/* Dark text is primary; colored statuses and white action labels are intentional. */
+body:not(.canvas-page){--fugue-ink:#111;--fugue-muted:#505050;--ink:#111;--muted:#505050;color:#111}
+body:not(.canvas-page) :is(h1,h2,h3,h4,h5,h6,label,input,textarea,select,summary,th,td,legend,output){color:#111!important}
+body:not(.canvas-page) :is(p,small,.hint,.eyebrow,.studio-section-kicker,.result-metadata,.result-prompt,.result-state,.gallery-help,.gallery-author,.page-footer,.topbar,.creative-mode-hint,.draft-row,.card-copy,.section-heading span,.history-count,.history-page,.history-card-copy,.history-toolbar,.draft-state,.model-status){color:#292929!important}
+body:not(.canvas-page) :is(.fugue-sidebar,.sidebar) :is(a,span,small,button,h2,div){color:#171717!important}
+body:not(.canvas-page) :is(.quiet,.secondary,.studio-secondary,.studio-quiet,.result-secondary,.parameter-trigger,.mode-tab,.selected-tab,.gallery-secondary,.gallery-tabs button,.history-pagination button,.gallery-pagination button,.auth-tabs button,.auth-form-heading h2,.fugue-wordmark,.auth-eyebrow,.auth-form-kicker){color:#161616!important}
+body:not(.canvas-page) :is(.parameter-label,.parameter-value,.parameter-heading,.popover-title,.reference-label,.hub-heading,.hub-shortcut,.hub-skill-grid button,.hub-heading button,.hub-shortcut strong,.hub-shortcut small,.project-header,.record-tools,.history-heading p){color:#222!important}
+body:not(.canvas-page) :is(input,textarea)::placeholder{color:#555!important;opacity:1}
+body:not(.canvas-page) :is(.primary,.studio-primary,.result-primary,.save-button,.auth-submit,.gallery-primary,#generateVideo){color:#fff!important}
+body:not(.canvas-page) :is(.feature-card,.hub-canvas) :is(strong,p,small,span,b){color:#fff!important}
+body:not(.canvas-page) :is(.published-kind,.published-author){color:#fff!important}
+body:not(.canvas-page) :is(.result-error,.auth-error,#loginError){color:#a83d34!important}
+body:not(.canvas-page) #videoServiceBadge{color:#266944!important}
+body:not(.canvas-page) :is(.result-download,.result-actions a,.history-toolbar label,.version-label,.version-state,.agent-checkbox,.auth-form-footer,.auth-input-hint,.legacy-login-hint,.fugue-wordmark small,.auth-form-heading p){color:#222!important}

@@ -1,0 +1,24 @@
+/* Music keeps the shared visual palette while giving all functional text dark ink. */
+#workspace{--ink:#111!important;--muted:#333!important;--fugue-ink:#111;--fugue-muted:#333}
+#workspace *,#projectDialog *,#lyricsAgentDialog *,#trashDialog *,#jobTrashDialog *{color:#111!important}
+#workspace :is(input,textarea)::placeholder,#lyricsAgentDialog :is(input,textarea)::placeholder,#projectDialog input::placeholder{color:#555!important;opacity:1}
+#workspace .primary,#workspace .primary *,#projectDialog .primary,#projectDialog .primary *,#lyricsAgentDialog .primary,#lyricsAgentDialog .primary *{color:#fff!important}
+#workspace .hero-copy h2>span{color:#75618e!important}
+#workspace .hero-art :is(.sleeve-top,.sleeve-bottom,.sleeve-bottom b){color:#54766d!important}
+#workspace :is(.error,.job-error),#lyricsAgentDialog .error{color:#a43e35!important}
+#workspace .music-entrypoints{display:flex;align-items:center;gap:30px;margin:4px 0 30px;min-width:0}
+#workspace .music-new-project-card{display:flex;align-items:center;gap:14px;width:340px;max-width:100%;min-height:96px;flex:none;text-align:left;padding:19px 20px;border:1px solid #e1dfe6;border-radius:15px;background:linear-gradient(125deg,#fff,#fbfafc);box-shadow:0 4px 18px #33303d06;cursor:pointer;transition:border-color .2s,box-shadow .2s,transform .2s}
+#workspace .music-new-project-card:hover{border-color:#bab2c8;box-shadow:0 9px 24px #3931420d;transform:translateY(-1px)}
+#workspace .music-new-project-card:focus-visible{outline:2px solid #7e7193;outline-offset:3px}
+#workspace .music-entry-icon{width:42px;height:42px;display:grid;place-items:center;flex:none;border:1px solid #e8e3ef;border-radius:12px;background:#f2eef8}
+#workspace .music-entry-icon svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
+#workspace .music-entry-copy{display:flex;flex-direction:column;gap:7px;min-width:0;flex:1}
+#workspace .music-entry-copy strong{font-size:14px;font-weight:600;letter-spacing:.3px}
+#workspace .music-entry-copy small{font-size:11px;line-height:1.6;font-weight:400}
+#workspace .music-entry-arrow{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#workspace .music-entrypoints #empty{flex:1;min-width:0;text-align:left;margin:0;padding:12px 0;border:0;background:transparent;box-shadow:none;border-radius:0;min-height:0}
+#workspace .music-entrypoints #empty h2{font-size:17px;line-height:1.5;font-weight:500;margin:0 0 7px}
+#workspace .music-entrypoints #empty p{font-size:12px;line-height:1.9;margin:0}
+@media(max-width:900px){#workspace .music-entrypoints{align-items:stretch;gap:18px;flex-wrap:wrap}#workspace .music-entrypoints #empty{min-width:230px}}
+@media(max-width:600px){#workspace .music-entrypoints{display:block;margin:4px 0 24px}#workspace .music-new-project-card{width:100%;min-height:88px;padding:17px}#workspace .music-entrypoints #empty{padding:20px 3px 0}#workspace .music-entry-copy strong{font-size:14px}#workspace .music-entry-copy small{font-size:11px}}
+@media(prefers-reduced-motion:reduce){#workspace .music-new-project-card{transition:none}#workspace .music-new-project-card:hover{transform:none}}

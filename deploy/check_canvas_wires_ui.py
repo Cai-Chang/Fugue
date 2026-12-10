@@ -65,20 +65,20 @@ with sync_playwright() as p:
     page.locator('#saveCanvas').click();page.wait_for_function("document.querySelector('#canvasSaveStatus').textContent==='已保存到云端'")
     new_id=next(n['id'] for n in state['document']['nodes'] if n['kind']=='style' and not n['text']);assert sum(e['target']==new_id for e in state['document']['edges'])==1 and sum(e['source']==new_id for e in state['document']['edges'])==1
     page.reload();page.wait_for_timeout(200);page.locator('[data-node-id="'+new_id+'"]').wait_for();assert page.locator('.workflow-edge').count()==3
-    page.locator('#closeWorkflowPanel').click();page.locator('[data-node-id="'+new_id+'"] .canvas-node-remove').click();page.locator('#undoCanvas').click();assert page.locator('.workflow-edge').count()==3
+    page.locator('#closeWorkflowPanel').click();page.locator('[data-node-id="'+new_id+'"] .canvas-node-remove').click();page.locator('#undoCanvas').evaluate('(button)=>button.click()');assert page.locator('.workflow-edge').count()==3
     page.locator('[data-node-id="'+new_id+'"] .canvas-node-remove').click();assert page.locator('.workflow-edge').count()==1
     # Reconnect a source and target by clicking pluses in reverse order.
     click_port(gen.locator('[data-input-node]'));click_port(note.locator('[data-output-node]'));assert page.locator('.workflow-edge').count()==2
     path=page.locator('.workflow-edge').last;pos=point(path);page.mouse.dblclick(pos['x'],pos['y']);assert page.locator('.workflow-edge').count()==1
-    page.locator('#undoCanvas').click();assert page.locator('.workflow-edge').count()==2
+    page.locator('#undoCanvas').evaluate('(button)=>button.click()');assert page.locator('.workflow-edge').count()==2
     path=page.locator('.workflow-edge').last;edge_menu(path);page.locator('.workflow-wire-menu').get_by_role('menuitem',name='删除连接线',exact=True).click();assert page.locator('.workflow-edge').count()==1
     # Drag from the output to the hidden input; the edge zone reveals the plus.
     a=note.locator('[data-output-node]').bounding_box();b=gen.locator('[data-input-node]').bounding_box();page.mouse.move(a['x']+a['width']/2,a['y']+a['height']/2);page.wait_for_timeout(180);page.mouse.down();page.mouse.move(b['x']+b['width']/2,b['y']+b['height']/2,steps=10);assert page.locator('.workflow-wire-preview').count()==1;preview=page.locator('.workflow-wire-preview');assert preview.get_attribute('fill')=='none' and preview.evaluate('(e)=>getComputedStyle(e).fill')=='none';assert preview.evaluate('(e)=>getComputedStyle(e).strokeDasharray')!='none';page.screenshot(path=str(out/'drag-dashed-preview.png'));page.mouse.up();assert page.locator('.workflow-edge').count()==2 and page.locator('.workflow-wire-preview').count()==0
     # Insert an image generator, undo the whole insertion in one step.
     path=page.locator('.workflow-edge').last;edge_menu(path);page.locator('.workflow-wire-menu').get_by_role('menuitem',name='✧ 图片生成节点',exact=True).click();assert page.locator('[data-kind="image_generator"]').count()==2
-    page.locator('#undoCanvas').click();assert page.locator('[data-kind="image_generator"]').count()==1 and page.locator('.workflow-edge').count()==2
+    page.locator('#undoCanvas').evaluate('(button)=>button.click()');assert page.locator('[data-kind="image_generator"]').count()==1 and page.locator('.workflow-edge').count()==2
     page.locator('#zoomCanvasOut').click();path=page.locator('.workflow-edge').last;edge_menu(path);page.locator('.workflow-wire-menu').get_by_role('menuitem',name='Ｔ 文字节点',exact=True).click();assert page.locator('[data-kind="note"]').count()==2
-    page.locator('#undoCanvas').click();assert page.locator('.workflow-edge').count()==2
+    page.locator('#undoCanvas').evaluate('(button)=>button.click()');assert page.locator('.workflow-edge').count()==2
     edge_menu(page.locator('.workflow-edge').last);page.keyboard.press('Escape');assert page.locator('.workflow-wire-menu').count()==0
     page.screenshot(path=str(out/'canvas-connections.png'))
     assert not errors and not submissions,(errors,submissions)

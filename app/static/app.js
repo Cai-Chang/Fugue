@@ -131,7 +131,7 @@ $('file').onchange=()=>run(async()=>{
   $('file').value='';toast(result.reference?'已上传参考音频':'已导入，请校对曲谱与歌词');
 });
 function newProject(){$('projectDialog').showModal();$('projectName').focus()}
-$('newProject').onclick=newProject;$('firstProject').onclick=newProject;
+$('newProject').onclick=newProject;
 $('closeDialog').onclick=()=>$('projectDialog').close();
 $('projectForm').onsubmit=event=>{event.preventDefault();run(async()=>{const result=await api('/projects',{method:'POST',body:{name:$('projectName').value}});$('projectDialog').close();$('projectName').value='';await openProject(result.id)})};
 $('logout').onclick=()=>run(async()=>{await api('/logout',{method:'POST'});location.reload()});

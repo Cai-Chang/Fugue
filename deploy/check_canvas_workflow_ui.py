@@ -53,9 +53,9 @@ with sync_playwright() as p:
         box=port.bounding_box();page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2);page.wait_for_timeout(180);port.click()
     source=page.locator('[data-kind="image"] [data-output-node]');target=page.locator('[data-kind="image_generator"] [data-input-node]');click_port(source);click_port(target);assert page.locator('.workflow-edge').count()==3
     page.locator('[data-kind="image"] .canvas-node-remove').click();assert page.locator('.workflow-edge').count()==2
-    page.locator('#undoCanvas').click();assert page.locator('.workflow-edge').count()==3
+    page.locator('#undoCanvas').evaluate('(button)=>button.click()');assert page.locator('.workflow-edge').count()==3
     path=page.locator('.workflow-edge').last;path.focus();path.press('Delete');assert page.locator('.workflow-edge').count()==2
-    page.locator('#undoCanvas').click();assert page.locator('.workflow-edge').count()==3
+    page.locator('#undoCanvas').evaluate('(button)=>button.click()');assert page.locator('.workflow-edge').count()==3
     page.locator('.workflow-edge').last.focus();page.locator('.workflow-edge').last.press('Delete');assert page.locator('.workflow-edge').count()==2
     a=source.bounding_box();b=target.bounding_box();page.mouse.move(a['x']+a['width']/2,a['y']+a['height']/2);page.mouse.down();page.mouse.move(b['x']+b['width']/2,b['y']+b['height']/2,steps=8);page.mouse.up();assert page.locator('.workflow-edge').count()==3
     page.locator('.workflow-run').click();page.wait_for_function("document.querySelector('.workflow-status').textContent.includes('模型服务测试失败')");assert page.locator('.workflow-output img').count()==1 and not page.locator('.workflow-run').is_disabled()

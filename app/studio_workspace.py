@@ -9,6 +9,8 @@ from . import accounts
 from .canvas_workflow import ImageSettings,CanvasEdge,validate_graph,register_routes
 
 def initialize(db):
+    from . import canvas_exchange
+    canvas_exchange.initialize(db)
     with db() as con:
         con.executescript('''CREATE TABLE IF NOT EXISTS studio_canvases(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,title TEXT NOT NULL,document TEXT NOT NULL,version INTEGER NOT NULL DEFAULT 0,created REAL NOT NULL,updated REAL NOT NULL);
         CREATE INDEX IF NOT EXISTS studio_canvas_owner ON studio_canvases(user_id,updated);
@@ -34,8 +36,15 @@ class CanvasNode(BaseModel):
         if self.kind!='image_generator' and (self.settings or self.run_id):raise ValueError('只有图片生成节点支持生成参数')
         return self
 
+class GuideState(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    open:bool=False
+    step:int=Field(default=1,ge=1,le=5)
+    skipped:bool=False
+
 class CanvasDocument(BaseModel):
     model_config=ConfigDict(extra='forbid',allow_inf_nan=False)
+    guide:GuideState|None=None
     nodes:list[CanvasNode]=Field(default_factory=list,max_length=100)
     edges:list[CanvasEdge]=Field(default_factory=list,max_length=200)
     pan_x:float=Field(default=0,ge=-1000000,le=1000000)
@@ -119,7 +128,8 @@ def router_for(root,db,require_session):
         return {'id':cid,'version':version,'updated':now}
     @router.delete('/canvases/{cid}')
     def remove(cid:str):
-        with db() as con:canvas(cid,con);con.execute('DELETE FROM studio_canvases WHERE id=? AND user_id=?',(cid,uid()))
+        with db() as con:
+            canvas(cid,con);con.execute('DELETE FROM studio_canvas_shares WHERE canvas_id=? AND user_id=?',(cid,uid()));con.execute('DELETE FROM studio_canvases WHERE id=? AND user_id=?',(cid,uid()))
         return {'ok':True}
     @router.get('/assets')
     def assets(offset:int=Query(0,ge=0),limit:int=Query(18,ge=1,le=60),kind:Literal['all','image','video','audio']='all',q:str=Query('',max_length=100)):
@@ -166,4 +176,7 @@ def router_for(root,db,require_session):
         with db() as con:con.execute('INSERT INTO video_assets(id,user_id,name,path,created) VALUES(?,?,?,?,?)',(new,uid(),item['name'],str(path),time.time()))
         return {'asset_id':new,'name':item['name']}
     register_routes(router,root,db,uid,canvas,resolve,public)
-    return router
+    from . import canvas_exchange
+    canvas_exchange.register_private(router,db,uid,canvas,resolve,CanvasDocument)
+    combined=APIRouter();combined.include_router(router);combined.include_router(canvas_exchange.public_router(db,resolve))
+    return combined
