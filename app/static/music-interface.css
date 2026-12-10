@@ -22,3 +22,5 @@
 @media(max-width:900px){#workspace .music-entrypoints{align-items:stretch;gap:18px;flex-wrap:wrap}#workspace .music-entrypoints #empty{min-width:230px}}
 @media(max-width:600px){#workspace .music-entrypoints{display:block;margin:4px 0 24px}#workspace .music-new-project-card{width:100%;min-height:88px;padding:17px}#workspace .music-entrypoints #empty{padding:20px 3px 0}#workspace .music-entry-copy strong{font-size:14px}#workspace .music-entry-copy small{font-size:11px}}
 @media(prefers-reduced-motion:reduce){#workspace .music-new-project-card{transition:none}#workspace .music-new-project-card:hover{transform:none}}
+
+.music-project-switch{display:flex;align-items:center;gap:12px;margin:0 0 18px;font-size:13px}.music-project-switch label{white-space:nowrap}.music-project-switch select{max-width:360px;min-width:0;flex:1;border:1px solid #dedbd5;background:#fff;border-radius:10px;padding:10px 12px;font-size:13px}@media(max-width:700px){.music-project-switch{flex-wrap:wrap}.music-project-switch select{width:100%}}

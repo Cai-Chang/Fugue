@@ -32,14 +32,7 @@ el('addReference').onclick=()=>el('referenceImage').click();
 el('newIdea').onclick=()=>{if(el('videoPrompt').value.trim()&&!confirm('清空当前输入，开始新的创意？已保存的草稿会保留。'))return;clearReference();el('videoRatio').value='16:9';el('videoDuration').value='5';el('videoResolution').value='2K';syncParameters();closeParameterPanels();fill('')};
 el('logout').onclick=async()=>{try{const response=await fetch('/api/v1/logout',{method:'POST',headers:{'X-Music-Client':'web'}});if(!response.ok)throw Error();location.replace('/')}catch{notify('退出失败，请稍后重试。')}};
 async function init(){try{const response=await fetch('/api/v1/me',{headers:{'X-Music-Client':'web'}});if(response.status===401){location.replace('/?next=video');return}if(!response.ok)throw Error();const me=await response.json();el('account').textContent=me.username+(me.role==='admin'?' · 管理员':'');draftKey='fugue.video.drafts.'+me.username;try{const saved=JSON.parse(localStorage.getItem(draftKey)||'[]');drafts=Array.isArray(saved)?saved.filter(d=>d&&typeof d.prompt==='string'&&d.prompt.length<=6000&&(!d.mode||Object.hasOwn(creativeModes,d.mode))&&allowedRatios.includes(d.ratio)&&Number.isInteger(Number(d.duration))&&Number(d.duration)>=5&&Number(d.duration)<=30&&(!d.resolution||allowedResolutions.includes(d.resolution))&&typeof d.id==='string'&&Number.isFinite(d.created)).slice(0,50):[]}catch{drafts=[];notify('本地草稿无法读取，仍可继续编写创意。')}el('logout').disabled=false;syncSave();renderDrafts()}catch{el('account').textContent='登录状态暂不可用';notify('无法确认登录状态，请刷新页面重试。')}}
-async function loadMusicLibrary(){
-  try{
-    const response=await fetch('/api/v1/projects',{headers:{'X-Music-Client':'web'}});if(!response.ok)throw Error();const projects=await response.json();const list=el('projects');list.replaceChildren();
-    if(!Array.isArray(projects)||!projects.length){const text=document.createElement('p');text.className='sidebar-project-empty';text.textContent='暂无音乐项目';list.append(text);return}
-    projects.forEach(project=>{const link=document.createElement('a');link.className='sidebar-project-link';link.href='/?project='+encodeURIComponent(project.id);link.textContent=project.name;link.title=project.name;list.append(link)});
-  }catch{const text=document.createElement('p');text.className='sidebar-project-empty';text.textContent='项目列表暂不可用';el('projects').replaceChildren(text)}
-}
-renderIdeas();window.videoSessionReady=init().then(()=>{if(draftKey){el('modelStatus').textContent='音乐 · 视频创作空间';loadMusicLibrary()}});
+renderIdeas();window.videoSessionReady=init().then(()=>{if(draftKey){el('modelStatus').textContent='音乐 · 视频创作空间'}});
 
 function setDuration(value){const number=Number(value);el('videoDuration').value=String(Math.min(Number(el('durationRange').max),Math.max(Number(el('durationRange').min),Number.isFinite(number)?Math.round(number):5)));syncParameters();syncSave()}
 el('durationRange').addEventListener('input',event=>setDuration(event.target.value));

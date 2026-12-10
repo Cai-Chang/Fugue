@@ -31,6 +31,6 @@
   const dialog=$('historyDialog');$('historyClose').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{$('historyPreview').querySelector('video')?.pause();selected=null});dialog.addEventListener('click',event=>{if(event.target===dialog){const rect=dialog.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)dialog.close()}});
   $('logout').onclick=async()=>{try{const response=await fetch('/api/v1/logout',{method:'POST',headers:{'X-Music-Client':'web'}});if(!response.ok)throw Error();location.replace('/')}catch{notice('退出失败，请稍后重试')}};
   (async()=>{try{const response=await fetch('/api/v1/me');if(response.status===401){location.replace('/?next=video');return}if(!response.ok)throw Error('无法确认登录状态');const me=await response.json();$('account').textContent=me.username+(me.role==='admin'?' · 管理员':'');$('modelStatus').textContent='音乐 · 视频创作空间';await load();
-    try{const response=await fetch('/api/v1/projects');if(!response.ok)throw Error();const projects=await response.json();$('projects').replaceChildren();projects.forEach(project=>{const link=node('a','sidebar-project-link',project.name);link.href='/?project='+encodeURIComponent(project.id);link.title=project.name;$('projects').append(link)});if(!projects.length)$('projects').append(node('p','sidebar-project-empty','暂无音乐项目'))}catch{$('projects').replaceChildren(node('p','sidebar-project-empty','项目列表暂不可用'))}
+
   }catch(error){$('account').textContent='登录状态暂不可用';notice(error.message)}})();
 })();

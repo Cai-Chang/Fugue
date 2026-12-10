@@ -68,9 +68,11 @@ def router_for(root,db,require_session):
         return FileResponse(row['poster_path'],media_type='image/png' if row['kind']=='image' else 'image/jpeg',headers={'Cache-Control':'private, no-store'})
     @router.post('/posts',status_code=201)
     async def publish(body:Publish):
+        from .asset_center import require_available
         title=body.title.strip()
         if not title:raise HTTPException(422,'请填写作品名称')
         with db() as con:
+            require_available(con,'generated',body.job_id)
             existing=con.execute('SELECT p.*,u.username FROM gallery_posts p JOIN users u ON u.id=p.user_id WHERE p.user_id=? AND p.job_id=?',(uid(),body.job_id)).fetchone()
             if existing:return public(existing)
             job=con.execute("SELECT * FROM video_jobs WHERE id=? AND user_id=? AND state='succeeded'",(body.job_id,uid())).fetchone()
@@ -92,6 +94,7 @@ def router_for(root,db,require_session):
                 if poster_path:poster_path.chmod(0o600)
             with db() as con:
                 con.execute('BEGIN IMMEDIATE')
+                require_available(con,'generated',body.job_id)
                 existing=con.execute('SELECT p.*,u.username FROM gallery_posts p JOIN users u ON u.id=p.user_id WHERE p.user_id=? AND p.job_id=?',(uid(),body.job_id)).fetchone()
                 if existing:
                     for f in folder.iterdir():f.unlink()

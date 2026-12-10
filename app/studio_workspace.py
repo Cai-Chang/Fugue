@@ -72,6 +72,8 @@ def router_for(root,db,require_session):
     def resolve(key,con):
         try:source,aid=key.split(':',1)
         except ValueError:raise HTTPException(404,'素材不存在') from None
+        from .asset_center import require_available
+        if source in ('music','generated'):require_available(con,source,aid)
         if source=='upload':row=con.execute('SELECT * FROM studio_assets WHERE id=? AND user_id=?',(aid,uid())).fetchone();kind='image'
         elif source=='reference':row=con.execute('SELECT * FROM video_assets WHERE id=? AND user_id=? AND id NOT IN (SELECT id FROM video_removed_assets)',(aid,uid())).fetchone();kind='image'
         elif source=='generated':
@@ -140,7 +142,9 @@ def router_for(root,db,require_session):
             UNION ALL SELECT 'reference:'||id,'image',name,created FROM video_assets WHERE user_id=? AND id NOT IN(SELECT id FROM video_removed_assets)
             UNION ALL SELECT 'generated:'||id,COALESCE(json_extract(input,'$.kind'),'video'),substr(json_extract(input,'$.prompt'),1,80),created FROM video_jobs WHERE user_id=? AND state='succeeded'
             UNION ALL SELECT 'music:'||a.id,'audio',a.name,a.created FROM assets a JOIN project_owners p ON p.project_id=a.project_id WHERE p.user_id=? AND a.project_id NOT IN(SELECT project_id FROM deleted_projects) AND (lower(a.path) LIKE '%.wav' OR lower(a.path) LIKE '%.mp3' OR lower(a.path) LIKE '%.flac' OR lower(a.path) LIKE '%.ogg')
-            ) WHERE (?='all' OR kind=?) AND instr(lower(name),lower(?))>0"""
+            ) WHERE key NOT IN (SELECT source||':'||asset_id FROM asset_bin)
+            AND key NOT IN (SELECT 'music:'||d.asset_id FROM asset_derivatives d JOIN asset_bin b ON b.source='music' AND b.asset_id=d.source_id)
+            AND (?='all' OR kind=?) AND instr(lower(name),lower(?))>0"""
             params=(uid(),uid(),uid(),uid(),kind,kind,q.strip());total=con.execute('SELECT COUNT(*) FROM ('+sql+')',params).fetchone()[0];items=[]
             for row in con.execute(sql+' ORDER BY created DESC,key DESC LIMIT ? OFFSET ?',(*params,limit,offset)):
                 try:items.append(public(resolve(row['key'],con)))

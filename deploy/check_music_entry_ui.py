@@ -41,6 +41,13 @@ with TestClient(app) as client:
         for width,name in [(390,'mobile'),(320,'narrow')]:
             page.set_viewport_size({'width':width,'height':844});assert page.evaluate('document.documentElement.scrollWidth<=innerWidth');page.screenshot(path=str(out/('music-project-'+name+'.png')),full_page=True)
         page.goto('http://fugue.test/?new=music',wait_until='networkidle');page.locator('#projectDialog').wait_for(state='visible');page.locator('#closeDialog').click()
+        projects=client.get('/api/v1/projects').json();first=projects[0]
+        second=client.post('/api/v1/projects',json={'name':'第二个项目 · 切换验收'}).json()
+        page.goto('http://fugue.test/',wait_until='networkidle')
+        assert page.locator('.fugue-sidebar #projects').count()==0
+        page.locator('#musicProjectSelect').select_option(second['id']);page.wait_for_function("document.querySelector('#projectTitle').textContent==='第二个项目 · 切换验收'")
+        page.locator('#musicProjectSelect').select_option(first['id']);page.wait_for_function("document.querySelector('#projectTitle').textContent.includes('新建项目验收')")
+        page.goto('http://fugue.test/?project='+second['id'],wait_until='networkidle');assert page.locator('#projectTitle').text_content()=='第二个项目 · 切换验收'
         for path in ['/video.html','/video-history.html','/canvas.html']:
             page.goto('http://fugue.test'+path,wait_until='networkidle');assert page.locator('.fugue-sidebar #newProject').count()==0
         assert not errors,errors

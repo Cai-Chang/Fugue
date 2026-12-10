@@ -28,7 +28,9 @@ async def ensure_mp3(source_id):
     lock=_locks.get(key)
     if lock is None:lock=asyncio.Lock();_locks[key]=lock
     async with lock:
+        from .asset_center import require_available
         with db() as con:
+            require_available(con,'music',source_id)
             source=con.execute('SELECT * FROM assets WHERE id=?',(source_id,)).fetchone()
             cached=con.execute("SELECT a.* FROM asset_derivatives d JOIN assets a ON a.id=d.asset_id WHERE d.source_id=? AND d.format='mp3'",(source_id,)).fetchone()
         if not source or not Path(source['path']).is_file():raise HTTPException(404,'原始音频不存在')
@@ -43,6 +45,10 @@ async def ensure_mp3(source_id):
         name=Path(source['name']).stem+'.mp3'
         with db() as con:
             con.execute('BEGIN IMMEDIATE')
+            try:require_available(con,'music',source_id)
+            except HTTPException:
+                target.unlink(missing_ok=True)
+                raise
             mapping=con.execute("SELECT asset_id FROM asset_derivatives WHERE source_id=? AND format='mp3'",(source_id,)).fetchone()
             if mapping:
                 aid=mapping['asset_id'];con.execute('UPDATE assets SET path=?,name=? WHERE id=?',(str(target),name,aid))

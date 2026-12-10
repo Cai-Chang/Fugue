@@ -69,6 +69,8 @@ def initialize():
         accounts.initialize(con)
         con.execute("UPDATE jobs SET state='failed',stage='提交状态需要核对',error='服务在提交模型任务时中断，请核对上游日志再重试' WHERE state='running' AND submission_started=1 AND upstream_id IS NULL")
         con.execute("UPDATE jobs SET state='queued',stage='服务重启后恢复',updated=? WHERE state='running'", (time.time(),))
+    from . import asset_center
+    asset_center.initialize(db)
 
 async def require_session(request: Request):
     token=request.cookies.get('music_session','')
@@ -350,6 +352,8 @@ def project(pid:str):
         for version in project['versions']: version['content']=json.loads(version['content'])
         project['jobs']=[dict(row) for row in con.execute('SELECT id,type,state,stage,asset_id,error,created,updated,input FROM jobs WHERE project_id=? AND id NOT IN (SELECT job_id FROM deleted_jobs) ORDER BY created DESC LIMIT 100',(pid,))]
         project['assets']=[dict(row) for row in con.execute('SELECT id,name,kind,created FROM assets WHERE project_id=? ORDER BY created DESC',(pid,))]
+        from .asset_center import available
+        project['assets']=[a for a in project['assets'] if available(con,'music',a['id'])]
         for job in project['jobs']:
             from .job_progress import describe
             job['progress']=describe(job,ROOT)
@@ -359,6 +363,8 @@ def project(pid:str):
             mode=job_input.get('yue2_mode','full')
             job['mode_label']={'lyrics_full':'YuE2 纯歌词自动作曲（A）','lyrics_off':'YuE2 纯歌词直接生成（B）'}.get(mode,'YuE2 按谱歌曲')
             job['outputs']=[dict(r) for r in con.execute('SELECT a.id,a.name,ja.role FROM job_assets ja JOIN assets a ON a.id=ja.asset_id WHERE ja.job_id=?',(job['id'],))]
+            job['outputs']=[a for a in job['outputs'] if available(con,'music',a['id'])]
+            if job['asset_id'] and not available(con,'music',job['asset_id']):job['asset_id']=None
     return project
 
 @app.post('/api/v1/projects/{pid}/imports',dependencies=[Depends(require_session)])
@@ -552,12 +558,16 @@ def retry(jid:str):
 
 @app.get('/api/v1/assets/{aid}/download',dependencies=[Depends(require_session)])
 async def download(aid:str,format:Literal['original','mp3']='original'):
-    with db() as con: row=con.execute('SELECT * FROM assets WHERE id=?',(aid,)).fetchone()
+    from .asset_center import require_available
+    with db() as con:
+        row=con.execute('SELECT * FROM assets WHERE id=?',(aid,)).fetchone()
+        require_available(con,'music',aid)
     if not row or not Path(row['path']).is_file(): raise HTTPException(404,'文件不存在')
     project_exists(row['project_id'])
     if format=='mp3':
         from .audio_exports import ensure_mp3
         row=await ensure_mp3(aid)
+        with db() as con:require_available(con,'music',aid)
         project_exists(row['project_id'])
         return FileResponse(row['path'],filename=row['name'],media_type='audio/mpeg')
     return FileResponse(row['path'],filename=row['name'])
@@ -669,4 +679,6 @@ from . import studio_workspace
 app.include_router(studio_workspace.router_for(ROOT,db,require_session))
 from . import gallery
 app.include_router(gallery.router_for(ROOT,db,require_session))
+from . import asset_center
+app.include_router(asset_center.router_for(ROOT,db,require_session))
 app.mount('/',StaticFiles(directory=Path(__file__).parent/'static',html=True),name='web')

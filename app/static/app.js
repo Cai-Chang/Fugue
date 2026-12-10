@@ -22,7 +22,7 @@ async function boot(){
   const me=await api('/me');if(new URLSearchParams(location.search).get('next')==='video'){location.replace('/video.html');return}capabilities.user=me;$('accountIdentity').textContent=me.username+(me.role==='admin'?' · 管理员':'');$('login').hidden=true;$('workspace').hidden=false;
   await loadProjects();await status();await loadGenrePresets();
   const entry=new URLSearchParams(location.search);
-  if(entry.has('project')){const target=document.querySelector('[data-project="'+CSS.escape(entry.get('project'))+'"]');if(target)await openProject(entry.get('project'))}
+  if(entry.has('project')){const id=entry.get('project');if([...$('musicProjectSelect').options].some(option=>option.value===id))await openProject(id)}
   if(entry.get('new')==='music')$('newProject').click();
   if(entry.get('trash')==='1')await run(showTrash);
   if(entry.has('project')||entry.has('new')||entry.has('trash'))history.replaceState(null,'','/'+location.hash);
@@ -32,9 +32,11 @@ function isPure(){return $('engine').value==='yue2'&&$('yue2Mode').value.startsW
 function updateEngine(){const y=$('engine').value==='yue2',pure=isPure(),c=capabilities.yue2||{};$('yue2Panel').hidden=!y;document.querySelector('.columns').classList.toggle('pure-lyrics',pure);for(const id of ['bpm','key','duration'])$(id).closest('label').hidden=pure;$('scoreControls').hidden=pure;$('pureLyricsHint').hidden=!pure;$('loadLyricsDemo').hidden=true;$('reference').closest('label').hidden=y;$('scorePanel').hidden=pure;$('reference').disabled=y;$('strengthLabel').hidden=y||!$('reference').value;$('duration').readOnly=y;$('duration').disabled=pure;$('key').disabled=pure;$('bpm').disabled=pure;$('durationLabel').textContent=pure?'实际时长由模型决定':'时长 / 秒';if(y&&!pure&&abcInspection)$('duration').value=abcInspection.seconds;$('generate').disabled=y?!c.ready:!capabilities.ace_ready;$('generate').textContent=y?(pure?'使用完整歌词生成歌曲 ↗':'使用歌词与 ABC 生成歌曲 ↗'):'生成 AI 音乐 ↗';$('yue2State').textContent=c.reason||'正在获取引擎状态';$('enableYue2').hidden=!!c.enabled||capabilities.user?.role!=='admin';$('disableYue2').hidden=!c.enabled||capabilities.user?.role!=='admin'}
 async function loadProjects(){
   const projects=await api('/projects');
-  $('projects').innerHTML=projects.map(p=>`<div class="project-row"><button class="${p.id===selected?'active':''}" data-project="${p.id}">${escapeHtml(p.name)}</button><button class="project-delete" data-delete="${p.id}" title="删除项目（可恢复）" aria-label="删除项目 ${escapeHtml(p.name)}">×</button></div>`).join('');
-  $('projects').querySelectorAll('[data-project]').forEach(button=>button.onclick=()=>run(()=>openProject(button.dataset.project)));
-  $('projects').querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>run(()=>removeProject(b.dataset.delete)));
+  const picker=$('musicProjectSelect');picker.replaceChildren();
+  if(!projects.length){const option=document.createElement('option');option.value='';option.textContent='暂无音乐项目';picker.append(option)}
+  for(const project of projects){const option=document.createElement('option');option.value=project.id;option.textContent=project.name;picker.append(option)}
+  picker.value=selected||projects[0]?.id||'';picker.disabled=!projects.length;
+  picker.onchange=()=>{if(picker.value)run(()=>openProject(picker.value))};
   if(!selected&&projects.length)await openProject(projects[0].id);
 }
 async function openProject(id){
@@ -154,7 +156,7 @@ $('yue2Mode').onchange=updateEngine;
 $('loadLyricsDemo').onclick=()=>{const style=capabilities.yue2_presets?.lyrics_demo;if(!style)return toast('请刷新页面加载测试参数');$('prompt').value=style;$('bpm').value=88;$('duration').value=240;$('seed').value=42;$('performancePreset').value='custom';toast('已载入试听版风格、88 BPM提示与种子42；歌词保留')};
 async function removeProject(id){const name=(await api('/projects')).find(p=>p.id===id)?.name||'';if(!confirm(`将“${name}”移入回收站？排队任务会取消，原稿和音频可恢复。`))return;await api('/projects/'+id,{method:'DELETE'});if(selected===id){selected=null;project=null;score=null;versionId=null;$('editor').hidden=true;$('empty').hidden=false;$('projectTitle').textContent='选择或创建一个项目'}await loadProjects();toast('项目已移入回收站')}
 async function showTrash(){const rows=await api('/project-trash');$('trashList').replaceChildren();if(!rows.length)$('trashList').textContent='回收站为空';for(const p of rows){const row=document.createElement('div');row.className='trash-row';const label=document.createElement('span');label.textContent=p.name;const b=document.createElement('button');b.textContent='恢复';b.onclick=()=>run(async()=>{await api('/projects/'+p.id+'/restore',{method:'POST'});await loadProjects();await showTrash();toast('项目已恢复，取消的任务不会自动重启')});row.append(label,b);$('trashList').append(row)}if(!$('trashDialog').open)$('trashDialog').showModal()}
-$('showTrash').onclick=()=>run(showTrash);$('closeTrash').onclick=()=>$('trashDialog').close();
+$('closeTrash').onclick=()=>$('trashDialog').close();
 
 let genreCatalog=[];
 function genrePresentation(item){

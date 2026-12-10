@@ -129,7 +129,9 @@ def router_for(root,db,require_session):
             con.execute('INSERT INTO video_jobs(id,user_id,state,stage,input,created,updated) VALUES(?,?,?,?,?,?,?)',(jid,uid(),'queued','等待生成',json.dumps(value,ensure_ascii=False),now,now))
         return {'id':jid}
     def public(row):
-        value=json.loads(row['input']);return {k:row[k] for k in ['id','state','stage','error','created','updated','progress']}|{'kind':value.get('kind','video'),'model_name':image_backend.MODELS.get(value['model'],'MiniMax H3 · INT8'),'width':value.get('width'),'height':value.get('height'),'engine':value.get('engine'),'prompt':value['prompt'],'model':value['model'],'ratio':value['ratio'],'resolution':value['resolution'],'duration':value['duration'],'seed':value.get('seed',42),'references':value['references'],'url':'/api/v1/video/jobs/'+row['id']+'/output' if row['state']=='succeeded' else None}
+        from .asset_center import available
+        with db() as con:visible=available(con,'generated',row['id'])
+        value=json.loads(row['input']);return {k:row[k] for k in ['id','state','stage','error','created','updated','progress']}|{'kind':value.get('kind','video'),'model_name':image_backend.MODELS.get(value['model'],'MiniMax H3 · INT8'),'width':value.get('width'),'height':value.get('height'),'engine':value.get('engine'),'prompt':value['prompt'],'model':value['model'],'ratio':value['ratio'],'resolution':value['resolution'],'duration':value['duration'],'seed':value.get('seed',42),'references':value['references'],'url':'/api/v1/video/jobs/'+row['id']+'/output' if row['state']=='succeeded' and visible else None}
     @router.get('/history')
     def history(offset:int=Query(0,ge=0),limit:int=Query(24,ge=1,le=60),q:str=Query('',max_length=100),state:Literal['all','succeeded','running','failed','canceled']='all',kind:Literal['all','video','image']='all'):
         where='user_id=?';params=[uid()]
@@ -187,6 +189,8 @@ def router_for(root,db,require_session):
         return {'id':new,'source_id':jid}
     @router.get('/jobs/{jid}/poster')
     async def poster(jid:str):
+        from .asset_center import require_available
+        with db() as con:require_available(con,'generated',jid)
         import shutil,subprocess
         row=job(jid)
         if row['state']!='succeeded' or not row['output'] or not Path(row['output']).is_file():raise HTTPException(404,'预览图尚未生成')
@@ -211,6 +215,8 @@ def router_for(root,db,require_session):
         return {'ok':True}
     @router.get('/jobs/{jid}/output')
     def output(jid:str,download:bool=False):
+        from .asset_center import require_available
+        with db() as con:require_available(con,'generated',jid)
         row=job(jid)
         if row['state']!='succeeded' or not row['output'] or not Path(row['output']).is_file():raise HTTPException(404,'视频尚未生成')
         image=json.loads(row['input']).get('kind')=='image'
