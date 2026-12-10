@@ -59,7 +59,7 @@ with sync_playwright() as p:
     assert path.evaluate('(e)=>getComputedStyle(e).strokeDasharray')=='none'
     assert path.locator('..').locator('.workflow-edge-stream-piece').count()==16;assert page.locator('.workflow-edge-aura').count()==0
     page.screenshot(path=str(out/'stream-hover.png'))
-    edge_menu(path);assert page.locator('.workflow-wire-menu').get_by_role('menuitem').count()==4
+    edge_menu(path);assert page.locator('.workflow-wire-menu').get_by_role('menuitem').count()==5
     page.screenshot(path=str(out/'wire-menu.png'))
     page.locator('.workflow-wire-menu').get_by_role('menuitem',name='◉ 画风节点',exact=True).click();assert page.locator('.canvas-node').count()==4 and page.locator('.workflow-edge').count()==3
     page.locator('#saveCanvas').click();page.wait_for_function("document.querySelector('#canvasSaveStatus').textContent==='已保存到云端'")

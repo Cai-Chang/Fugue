@@ -36,16 +36,43 @@ def register_private(router,db,uid,canvas,resolve,Document):
         warnings=[];missing=set()
         with db() as con:
             for item in value.nodes:
+                kept_video=[]
+                for asset in item.video_assets:
+                    try:
+                        if resolve(asset.key,con)['kind']!='image':raise HTTPException(404)
+                        kept_video.append(asset)
+                    except HTTPException:warnings.append('视频参考素材不可用，未复制原素材')
+                item.video_assets=kept_video
+                kept_concat=[]
+                for asset in item.concat_assets:
+                    try:
+                        if resolve(asset.key,con)['kind']!='video':raise HTTPException(404)
+                        kept_concat.append(asset)
+                    except HTTPException:warnings.append('拼接视频不可用，未复制原素材')
+                item.concat_assets=kept_concat
+                for shot in item.shots:
+                    kept=[]
+                    for asset in shot.assets:
+                        try:
+                            resolved=resolve(asset.key,con)
+                            if resolved['kind']!=asset.kind:raise HTTPException(404)
+                            kept.append(asset)
+                        except HTTPException:warnings.append('分镜关联素材不可用，未复制原素材')
+                    shot.assets=kept
                 if not item.resource:continue
                 try:
                     asset=resolve(item.resource,con)
-                    if asset['kind']!=('image' if item.kind=='image_generator' else item.kind):raise HTTPException(404)
+                    if asset['kind']!={'image_generator':'image','video_generator':'video','video_concat':'video'}.get(item.kind,item.kind):raise HTTPException(404)
                 except HTTPException:
                     warnings.append('节点“'+item.id+'”的素材不可用，未复制原素材')
                     item.resource=None
-                    if item.kind!='image_generator':
+                    if item.kind not in ('image_generator','video_generator','video_concat'):
                         missing.add(item.id);item.kind='note';item.text=('素材占位：原媒体未包含在导出文件内。\n'+item.text)[:6000]
             value.edges=[edge for edge in value.edges if edge.source not in missing and edge.target not in missing]
+            for item in value.nodes:
+                if item.kind=='video_concat':
+                    valid={'node:'+e.source for e in value.edges if e.target==item.id}|{'asset:'+a.key for a in item.concat_assets}
+                    item.concat_order=[k for k in item.concat_order if k in valid]
             cid=uuid.uuid4().hex;now=time.time()
             con.execute('INSERT INTO studio_canvases VALUES(?,?,?,?,?,?,?)',(cid,uid(),title.strip() or '导入的画境',json.dumps(value.model_dump(),ensure_ascii=False),0,now,now))
         return {'id':cid,'version':0,'warnings':warnings}
@@ -86,6 +113,10 @@ def public_router(db,resolve):
         with db() as con:
             row=grant(sid,x_canvas_share,con);doc=json.loads(row['document'])
             for item in doc['nodes']:
+                item['video_assets']=[]
+                item['concat_assets']=[]
+                item['concat_order']=[k for k in item.get('concat_order',[]) if k.startswith('node:')]
+                for shot in item.get('shots',[]):shot['assets']=[]
                 has_media=bool(item.pop('resource',None) and row['include_media'])
                 item.pop('run_id',None)
                 if has_media:item['shared_media']='/api/v1/canvas-shares/'+sid+'/assets/'+item['id']

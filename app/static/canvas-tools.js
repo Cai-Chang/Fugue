@@ -1,7 +1,7 @@
 /* Viewport controls stay outside the transformed canvas plane. */
 window.CanvasTools={create(options){
   const {node,api,notice}=FugueStudio,$=id=>document.getElementById(id);
-  const steps=[['选择画风','为故事确定视觉语言','在画风图鉴中选择预设，或编写自定义风格。','选择画风','style'],['输入故事','先写清人物、场景与冲突','文字节点承载故事或画面描述，连接到图片生成节点后参与生成。','编辑故事','note'],['生成分镜','用图片节点生成分镜画面','目前支持逐张生成分镜图；故事自动拆分为分镜脚本尚未接入。','定位图片生成','image_generator'],['生成视频','把已有分镜带到视频创作','视频生成已在独立创作页提供；画布自动串联视频任务尚未接入。','前往视频创作','video'],['合并成片','整理镜头，准备后续剪辑','画布内视频合并与导出成片尚未接入。可先在素材库整理已有素材。','查看素材库','assets']];
+  const steps=[['选择画风','为故事确定视觉语言','在画风图鉴中选择预设，或编写自定义风格。','选择画风','style'],['输入故事','先写清人物、场景与冲突','文字节点承载故事或画面描述，连接到图片生成节点后参与生成。','编辑故事','note'],['生成分镜','把故事拆成可编辑的镜头表','支持手动编辑与AI分镜预览；选用镜头后连接图片节点，逐镜生成画面。','编辑分镜脚本','storyboard'],['生成视频','为每个镜头生成视频','在镜头行点击视频或右侧输出点创建视频节点，配置参数后手动运行。','打开视频节点','video_generator'],['合并成片','按镜头顺序拼接完整片段','连接已完成的视频或从素材库添加，调整顺序后统一格式并导出MP4。','打开片段拼接','video_concat']];
   function state(){return options.doc().guide||{open:false,step:1,skipped:false}}
   function change(patch){options.doc().guide={...state(),...patch};options.dirty();render()}
   function render(){const value=state();$('dramaGuide').hidden=!value.open;$('toggleDramaGuide').setAttribute('aria-expanded',String(value.open));$('dramaGuideCount').textContent=value.step+'/5';$('toggleDramaGuide').title=value.open?'收起短剧流程':'打开短剧流程';const row=$('dramaSteps');row.replaceChildren();

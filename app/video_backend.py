@@ -131,7 +131,7 @@ def router_for(root,db,require_session):
     def public(row):
         from .asset_center import available
         with db() as con:visible=available(con,'generated',row['id'])
-        value=json.loads(row['input']);return {k:row[k] for k in ['id','state','stage','error','created','updated','progress']}|{'kind':value.get('kind','video'),'model_name':image_backend.MODELS.get(value['model'],'MiniMax H3 · INT8'),'width':value.get('width'),'height':value.get('height'),'engine':value.get('engine'),'prompt':value['prompt'],'model':value['model'],'ratio':value['ratio'],'resolution':value['resolution'],'duration':value['duration'],'seed':value.get('seed',42),'references':value['references'],'url':'/api/v1/video/jobs/'+row['id']+'/output' if row['state']=='succeeded' and visible else None}
+        value=json.loads(row['input']);return {k:row[k] for k in ['id','state','stage','error','created','updated','progress']}|{'kind':value.get('kind','video'),'model_name':('片段拼接 · FFmpeg' if value.get('operation')=='concat' else image_backend.MODELS.get(value['model'],'MiniMax H3 · INT8')),'width':value.get('width'),'height':value.get('height'),'engine':value.get('engine'),'prompt':value['prompt'],'model':value['model'],'ratio':value['ratio'],'resolution':value['resolution'],'duration':value['duration'],'seed':value.get('seed',42),'references':value['references'],'url':'/api/v1/video/jobs/'+row['id']+'/output' if row['state']=='succeeded' and visible else None}
     @router.get('/history')
     def history(offset:int=Query(0,ge=0),limit:int=Query(24,ge=1,le=60),q:str=Query('',max_length=100),state:Literal['all','succeeded','running','failed','canceled']='all',kind:Literal['all','video','image']='all'):
         where='user_id=?';params=[uid()]
@@ -161,6 +161,8 @@ def router_for(root,db,require_session):
                     path=root/'video'/'references'/uid()/(aid+'.png');path.parent.mkdir(parents=True,exist_ok=True)
                     created.append(path);shutil.copyfile(original['path'],path);path.chmod(0o600)
                     con.execute('INSERT INTO video_assets(id,user_id,name,path,created) VALUES(?,?,?,?,?)',(aid,uid(),original['name'],str(path),time.time()))
+                    from .resource_provenance import mark
+                    mark(con,aid,uid(),'reference:'+ref['asset_id'])
                     result.append({**ref,'asset_id':aid,'name':original['name']})
         except Exception:
             for path in created:path.unlink(missing_ok=True)
@@ -169,6 +171,7 @@ def router_for(root,db,require_session):
     @router.post('/jobs/{jid}/regenerate',status_code=202)
     def regenerate(jid:str):
         source=job(jid);value=json.loads(source['input'])
+        if value.get('operation')=='concat':raise HTTPException(409,'请在片段拼接节点中调整输入并重新提交')
         image=value.get('kind')=='image'
         if not (image_backend.configured() if image else configured()):raise HTTPException(503,'所选生成服务尚未配置')
         if source['state'] in ('queued','running'):raise HTTPException(409,'当前版本仍在生成，请等待完成')
@@ -234,7 +237,13 @@ async def worker(root,db):
         if not row:await asyncio.sleep(1);continue
         jid=row['id'];process=None
         try:
-            data=json.loads(row['input']);image=data.get('kind')=='image';cfg=image_backend.config_path() if image else config_path();config=json.loads(cfg.read_text());folder=root/'video'/'jobs'/jid;folder.mkdir(parents=True,exist_ok=True)
+            data=json.loads(row['input'])
+            if data.get('operation')=='concat':
+                from .canvas_concat import execute
+                try:await execute(root,db,jid,data,update,PROCESSES)
+                except Exception as exc:update(jid,state='failed',stage='拼接失败',error=str(exc)[:400])
+                continue
+            image=data.get('kind')=='image';cfg=image_backend.config_path() if image else config_path();config=json.loads(cfg.read_text());folder=root/'video'/'jobs'/jid;folder.mkdir(parents=True,exist_ok=True)
             request=folder/'request.json';destination=folder/('image.png' if image else 'video.mp4')
             payload={'prompt':data['compiled_prompt'],'first':data['first'],'last':data['last'],'references':data['reference_paths'],'output':str(destination),'ratio':data['ratio'],'resolution':data['resolution'],'duration':data['duration'],'seed':data['seed']}
             if image:payload.update(model=data['model'],engine=data['engine'],width=data['width'],height=data['height'])

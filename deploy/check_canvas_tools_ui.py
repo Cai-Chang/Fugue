@@ -64,11 +64,11 @@ with sync_playwright() as p:
     bar=page.locator('#dramaGuide').bounding_box();tools=page.locator('.canvas-stage-tools').bounding_box()
     page.locator('#dramaStepAction').click();page.locator('.style-atlas').wait_for();page.locator('.style-atlas-close').click();page.locator('.style-atlas').wait_for(state='detached')
     page.get_by_role('button',name='第2步：输入故事',exact=True).click();page.locator('#dramaStepAction').click();page.locator('[data-kind="note"] textarea').fill('傍晚的校园，纸飞机掠过操场。')
-    page.get_by_role('button',name='第3步：生成分镜',exact=True).click();page.locator('#dramaStepAction').click();assert page.locator('[data-kind="image_generator"]').count()==1 and page.locator('.workflow-edge').count()==2
+    page.get_by_role('button',name='第3步：生成分镜',exact=True).click();page.locator('#dramaStepAction').click();assert page.locator('[data-kind="storyboard"]').count()==1 and page.locator('.workflow-edge').count()==2
     bar=page.locator('#dramaGuide').bounding_box();tools=page.locator('.canvas-stage-tools').bounding_box()
     for _ in range(3):page.locator('#zoomCanvasOut').click()
     after=page.locator('#dramaGuide').bounding_box();t2=page.locator('.canvas-stage-tools').bounding_box();assert abs(after['width']-bar['width'])<1 and abs(after['height']-bar['height'])<1 and abs(t2['width']-tools['width'])<1
-    page.get_by_role('button',name='第5步：合并成片',exact=True).click();assert '尚未接入' in page.locator('#dramaStepDescription').inner_text()
+    page.get_by_role('button',name='第5步：合并成片',exact=True).click();assert '导出MP4' in page.locator('#dramaStepDescription').inner_text()
     page.locator('#hideDramaGuide').click();assert page.locator('#dramaGuide').is_hidden();page.locator('#toggleDramaGuide').click();assert page.locator('#dramaGuideCount').inner_text()=='5/5'
     page.locator('#skipDramaGuide').click();page.locator('#saveCanvas').click();page.wait_for_function("document.querySelector('#canvasSaveStatus').textContent==='已保存到云端'");assert state['document']['guide']['skipped'] and not state['document']['guide']['open']
     page.reload();page.locator('#toggleDramaGuide').wait_for();page.wait_for_timeout(150);assert page.locator('#dramaGuide').is_hidden();page.locator('#toggleDramaGuide').click();assert page.locator('#dramaGuideCount').inner_text()=='5/5'

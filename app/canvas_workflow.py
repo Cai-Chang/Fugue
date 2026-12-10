@@ -17,15 +17,30 @@ class CanvasEdge(BaseModel):
     id:str=Field(pattern=r'^[a-zA-Z0-9_-]{1,64}$')
     source:str=Field(pattern=r'^[a-zA-Z0-9_-]{1,64}$')
     target:str=Field(pattern=r'^[a-zA-Z0-9_-]{1,64}$')
+    target_shot_id:str|None=Field(default=None,pattern=r'^[a-zA-Z0-9_-]{1,64}$')
+    source_shot_id:str|None=Field(default=None,pattern=r'^[a-zA-Z0-9_-]{1,64}$')
 
 def validate_graph(nodes,edges):
     by_id={n.id:n for n in nodes};pairs=set();ids=set();degree={n.id:0 for n in nodes};children={n.id:[] for n in nodes}
     for edge in edges:
-        if edge.id in ids or (edge.source,edge.target) in pairs:raise ValueError('连线重复')
-        ids.add(edge.id);pairs.add((edge.source,edge.target))
+        pair=(edge.source,edge.target,edge.target_shot_id,edge.source_shot_id)
+        if edge.id in ids or pair in pairs:raise ValueError('连线重复')
+        ids.add(edge.id);pairs.add(pair)
         if edge.source not in by_id or edge.target not in by_id:raise ValueError('连线引用了不存在的节点')
         if edge.source==edge.target:raise ValueError('节点不能连接自己')
-        if any(by_id[n].kind not in ('note','style','image','image_generator') for n in (edge.source,edge.target)):raise ValueError('图片工作流仅支持文字、画风、图片及图片生成节点之间的连接')
+        if edge.source_shot_id:
+            source=by_id[edge.source]
+            if source.kind!='storyboard' or edge.source_shot_id not in {s.id for s in source.shots}:raise ValueError('镜头输出点不存在')
+            if by_id[edge.target].kind!='video_generator':raise ValueError('逐镜输出当前仅连接视频生成节点')
+        if by_id[edge.target].kind=='video_generator' and by_id[edge.source].kind=='video_generator':raise ValueError('视频生成结果不能作为图片参考')
+        if edge.target_shot_id:
+            target=by_id[edge.target]
+            if target.kind!='storyboard' or edge.target_shot_id not in {s.id for s in target.shots}:raise ValueError('镜头连接点不存在')
+            if by_id[edge.source].kind not in ('note','style','image','image_generator'):raise ValueError('镜头参考支持文字、画风或图片节点')
+        source_kind=by_id[edge.source].kind;target_kind=by_id[edge.target].kind
+        if any(by_id[n].kind not in ('note','style','storyboard','image','image_generator','video_generator','video_concat','video') for n in (edge.source,edge.target)):raise ValueError('该节点类型不支持工作流连接')
+        if source_kind in ('video','video_generator','video_concat') and target_kind!='video_concat':raise ValueError('视频结果只能连接片段拼接节点')
+        if target_kind=='video_concat' and source_kind not in ('video','video_generator','video_concat'):raise ValueError('拼接只接收视频片段')
         degree[edge.target]+=1;children[edge.source].append(edge.target)
     ready=[n for n,d in degree.items() if not d];visited=0
     while ready:
@@ -47,13 +62,24 @@ def compile_image(document,node_id):
         if key in active:raise HTTPException(422,'工作流不能包含循环连线')
         if key in seen:return
         active.add(key);item=by_id[key]
-        if item['kind']!='image_generator':
+        if item['kind'] not in ('image_generator','storyboard'):
             for parent in parents[key]:visit(parent)
         active.remove(key);seen.add(key);incoming.append(item)
     for key in parents[node_id]:visit(key)
     prompts=[n.get('text','').strip() for n in incoming if n['kind']=='note']
     styles=[n.get('text','').strip() for n in incoming if n['kind']=='style']
     refs=[]
+    for n in incoming:
+        if n['kind']=='storyboard':
+            shot=next((s for s in n.get('shots',[]) if s['id']==n.get('active_shot_id')),None)
+            if not shot or not shot['prompt'].strip():raise HTTPException(422,'请先在分镜脚本中选用一个有画面提示词的镜头')
+            from .storyboard import shot_references
+            extra=shot_references(document,n['id'],shot['id'])
+            prompts.extend([shot['prompt']]+extra['prompts']);styles.extend(extra['styles'])
+            for key in extra['resources']:
+                if key not in refs:refs.append(key)
+            for asset in shot.get('assets',[]):
+                if asset['kind']=='image' and asset['key'] not in refs:refs.append(asset['key'])
     for n in incoming:
         if n['kind'] in ('image','image_generator'):
             if not n.get('resource'):raise HTTPException(422,'上游图片尚未生成，请先运行上游节点')
@@ -113,6 +139,8 @@ def register_routes(router,root,db,uid,canvas,resolve,public):
                         if image.width*image.height>20_000_000:raise HTTPException(422,'参考图片像素过大')
                         image.convert('RGB').save(path,'PNG')
                     path.chmod(0o600);con.execute('INSERT INTO video_assets(id,user_id,name,path,created) VALUES(?,?,?,?,?)',(aid,uid(),source['name'],str(path),time.time()));paths[aid]=str(path)
+                    from .resource_provenance import mark
+                    mark(con,aid,uid(),key)
                     refs.append({'asset_id':aid,'tag':'图'+str(i),'role':'reference'})
                 request=VideoRequest(kind='image',prompt=compiled['prompt'],references=refs,**compiled['settings'])
                 value=image_backend.prepare(request,lambda aid:paths[aid])
