@@ -12,6 +12,22 @@ def test_model_log_scalars_are_not_progress_events(line):
 def test_structured_tts_event_is_preserved():
  assert digital_human.progress_event(b'{"audio_duration":2.5,"stage":"ready"}')=={'audio_duration':2.5,'stage':'ready'}
 
+@pytest.mark.parametrize('ratio',['auto','16:9','9:16','1:1','4:3','3:4'])
+def test_output_geometry_preserves_direction_and_bounds(ratio):
+ from app.realita_geometry import output_geometry
+ w,h,_=output_geometry(ratio,(537,955))
+ assert w%32==h%32==0 and max(w,h)<=1024 and w*h<=550000
+ if ratio in ('auto','9:16','3:4'):assert w<h
+ if ratio=='auto':assert abs(w/h-537/955)<.04
+
+def test_portrait_submission_keeps_shape(client,monkeypatch):
+ monkeypatch.setattr(digital_human,'status',lambda:{'ready':True})
+ image=upload(client)
+ r=client.post('/api/v1/digital-human/jobs',json={'mode':'ref2va','image_key':image['key'],'speech':'你好','ratio':'9:16'})
+ assert r.status_code==202,r.text
+ with db() as con:v=json.loads(con.execute('SELECT input FROM video_jobs WHERE id=?',(r.json()['id'],)).fetchone()[0])
+ assert (v['width'],v['height'],v['ratio'])==(544,960,'9:16')
+
 def audio(user):
  aid=uuid.uuid4().hex;p=ROOT/(aid+'.wav');p.write_bytes(b'fixture-audio')
  with db() as con:con.execute('INSERT INTO avatar_audio VALUES(?,?,?,?,?,?)',(aid,user,'sample.wav',str(p),10,time.time()))

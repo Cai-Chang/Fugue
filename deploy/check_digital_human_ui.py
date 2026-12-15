@@ -21,6 +21,10 @@ with TestClient(app) as client:
   browser=p.chromium.launch(executable_path=r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe',headless=True);page=browser.new_page(viewport={'width':1440,'height':1050});page.route('**/*',route);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
   page.goto('http://fugue.test/digital-human.html');page.wait_for_function("document.querySelector('#avatarService').textContent.includes('SenseNova')")
   assert page.locator('#avatarSubmit').is_disabled();assert page.locator('a[href="/digital-human.html"]').get_attribute('aria-current')=='page'
+  assert page.locator('#avatarRatio').input_value()=='auto'
+  for ratio in ['9:16','1:1','4:3','3:4','16:9']:
+   page.locator('#avatarRatio').select_option(ratio)
+   assert page.locator('#avatarRatio').input_value()==ratio
   page.locator('#avatarMode').select_option('refa2av');assert page.locator('#avatarSpeech').is_visible()
   page.locator('#avatarMode').select_option('refa2v');assert not page.locator('#avatarSpeech').is_visible()
   for mode in ['tts','ref2va']:

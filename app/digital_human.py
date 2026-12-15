@@ -31,9 +31,10 @@ class Submit(BaseModel):
     voice:Literal['zh-huayan','en-lessac']='zh-huayan'
     rate:float=Field(default=1,ge=.7,le=1.4)
     voice_description:str=Field(default='自然、清晰、温暖的普通话声音。',max_length=500)
-    prompt:str=Field(default='一位自然、专业的主持人面向镜头讲话，保持人物外貌和背景一致。',min_length=1,max_length=3000)
+    prompt:str=Field(default='参考图中的同一人物自然讲话，保留原有脸型、体型、发型、服装、姿态和背景。',min_length=1,max_length=3000)
     speech:str=Field(default='',max_length=3000)
     motion:str=Field(default='自然讲话，轻微点头，表情生动，动作平稳。',min_length=1,max_length=1000)
+    ratio:Literal['auto','16:9','9:16','1:1','4:3','3:4']='auto'
     duration:int=Field(default=10,ge=5,le=120)
     seed:int=Field(default=42,ge=0,le=2147483647)
 def router_for(root,db,require_session):
@@ -84,7 +85,11 @@ def router_for(root,db,require_session):
             if not image or not Path(image['path']).is_file():raise HTTPException(404,'请选择当前账号可用的人物图片')
             from PIL import Image
             try:
-                with Image.open(image['path']) as im:im.verify()
+                with Image.open(image['path']) as im:
+                    from PIL import ImageOps
+                    from .realita_geometry import output_geometry
+                    width,height,ratio=output_geometry(body.ratio,ImageOps.exif_transpose(im).size)
+                    im.load()
             except Exception:raise HTTPException(422,'人物参考必须是有效图片')
             if con.execute("SELECT 1 FROM video_jobs WHERE user_id=? AND state IN ('queued','running')",(uid(),)).fetchone():raise HTTPException(409,'已有生成任务在处理，请等待或取消')
             jid=uuid.uuid4().hex;folder=root/'video'/'jobs'/jid;folder.mkdir(parents=True,exist_ok=True)
@@ -93,7 +98,7 @@ def router_for(root,db,require_session):
             if audio:
                 shutil.copyfile(audio['path'],folder/'audio.wav');(folder/'audio.wav').chmod(0o600)
             duration=min(body.duration,audio['duration']) if body.mode=='refa2v' else body.duration
-            value=body.model_dump()|{'operation':'digital_human','kind':'video','model':'sensenova-realita','ratio':'16:9','resolution':'544P','duration':duration,'references':[],'scene_prompt':body.prompt,'prompt':body.speech if body.mode!='refa2v' else body.prompt}
+            value=body.model_dump()|{'operation':'digital_human','kind':'video','model':'sensenova-realita','ratio':ratio,'width':width,'height':height,'resolution':str(min(width,height))+'P','duration':duration,'references':[],'scene_prompt':body.prompt,'prompt':body.speech if body.mode!='refa2v' else body.prompt}
             now=time.time();con.execute('INSERT INTO video_jobs(id,user_id,state,stage,input,created,updated) VALUES(?,?,?,?,?,?,?)',(jid,uid(),'queued','等待数字人生成',json.dumps(value,ensure_ascii=False),now,now))
             return {'id':jid}
     return router
