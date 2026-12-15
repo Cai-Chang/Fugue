@@ -131,7 +131,9 @@ def router_for(root,db,require_session):
     def public(row):
         from .asset_center import available
         with db() as con:visible=available(con,'generated',row['id'])
-        value=json.loads(row['input']);return {k:row[k] for k in ['id','state','stage','error','created','updated','progress']}|{'kind':value.get('kind','video'),'model_name':('片段拼接 · FFmpeg' if value.get('operation')=='concat' else image_backend.MODELS.get(value['model'],'MiniMax H3 · INT8')),'width':value.get('width'),'height':value.get('height'),'engine':value.get('engine'),'prompt':value['prompt'],'model':value['model'],'ratio':value['ratio'],'resolution':value['resolution'],'duration':value['duration'],'seed':value.get('seed',42),'references':value['references'],'url':'/api/v1/video/jobs/'+row['id']+'/output' if row['state']=='succeeded' and visible else None}
+        value=json.loads(row['input'])
+        control={'depth':'H3 深度','pose':'H3 骨骼姿态','lines':'H3 建筑线条','canny':'H3 轮廓边缘','duo':'H3 深度 + 骨骼','camera':'Wan 2.1 相机轨迹'}.get(value.get('mode','depth'),'白模')
+        return {k:row[k] for k in ['id','state','stage','error','created','updated','progress']}|{'kind':value.get('kind','video'),'model_name':(control+' · 控制预览' if value.get('operation')=='motion_controls' else control+' · 成片' if value.get('operation')=='motion_finish' else '空间预演 · Blender' if value.get('operation')=='spatial' else '片段拼接 · FFmpeg' if value.get('operation')=='concat' else 'SenseNova-Realita · 数字人' if value.get('operation')=='digital_human' else image_backend.MODELS.get(value['model'],'MiniMax H3 · INT8')),'width':value.get('width'),'height':value.get('height'),'engine':value.get('engine'),'prompt':value['prompt'],'model':value['model'],'ratio':value['ratio'],'resolution':value['resolution'],'duration':value['duration'],'seed':value.get('seed',42),'references':value['references'],'url':'/api/v1/video/jobs/'+row['id']+'/output' if row['state']=='succeeded' and visible else None}
     @router.get('/history')
     def history(offset:int=Query(0,ge=0),limit:int=Query(24,ge=1,le=60),q:str=Query('',max_length=100),state:Literal['all','succeeded','running','failed','canceled']='all',kind:Literal['all','video','image']='all'):
         where='user_id=?';params=[uid()]
@@ -171,7 +173,10 @@ def router_for(root,db,require_session):
     @router.post('/jobs/{jid}/regenerate',status_code=202)
     def regenerate(jid:str):
         source=job(jid);value=json.loads(source['input'])
+        if value.get('operation')=='digital_human':raise HTTPException(409,'请在数字人工作台重新提交，以保持人物和声音输入完整')
         if value.get('operation')=='concat':raise HTTPException(409,'请在片段拼接节点中调整输入并重新提交')
+        if value.get('operation')=='spatial':raise HTTPException(409,'请进入空间预演工作室，保存场景后重新渲染')
+        if value.get('operation') in ('motion_controls','motion_finish'):raise HTTPException(409,'请在白模转成片节点中重新提交，以保持控制序列和外观绑定一致')
         image=value.get('kind')=='image'
         if not (image_backend.configured() if image else configured()):raise HTTPException(503,'所选生成服务尚未配置')
         if source['state'] in ('queued','running'):raise HTTPException(409,'当前版本仍在生成，请等待完成')
@@ -238,6 +243,21 @@ async def worker(root,db):
         jid=row['id'];process=None
         try:
             data=json.loads(row['input'])
+            if data.get('operation')=='digital_human':
+                from .digital_human import execute
+                try:await execute(root,db,jid,data,update,PROCESSES)
+                except Exception as exc:update(jid,state='failed',stage='数字人生成失败',error=str(exc)[:400])
+                continue
+            if data.get('operation') in ('motion_controls','motion_finish'):
+                from .motion_backend import execute
+                try:await execute(root,db,jid,data,update,PROCESSES)
+                except Exception as exc:update(jid,state='failed',stage='运动控制任务失败',error=str(exc)[:1200])
+                continue
+            if data.get('operation')=='spatial':
+                from .spatial_backend import execute
+                try:await execute(root,db,jid,data,update,PROCESSES)
+                except Exception as exc:update(jid,state='failed',stage='白模渲染失败',error=str(exc)[:400])
+                continue
             if data.get('operation')=='concat':
                 from .canvas_concat import execute
                 try:await execute(root,db,jid,data,update,PROCESSES)

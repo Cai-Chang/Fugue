@@ -71,6 +71,8 @@ def initialize():
         con.execute("UPDATE jobs SET state='queued',stage='服务重启后恢复',updated=? WHERE state='running'", (time.time(),))
     from . import asset_center
     asset_center.initialize(db)
+    from . import digital_human
+    digital_human.initialize(db)
 
 async def require_session(request: Request):
     token=request.cookies.get('music_session','')
@@ -681,4 +683,6 @@ from . import gallery
 app.include_router(gallery.router_for(ROOT,db,require_session))
 from . import asset_center
 app.include_router(asset_center.router_for(ROOT,db,require_session))
+from . import digital_human
+app.include_router(digital_human.router_for(ROOT,db,require_session))
 app.mount('/',StaticFiles(directory=Path(__file__).parent/'static',html=True),name='web')

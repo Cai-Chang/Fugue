@@ -197,3 +197,9 @@ GET /api/v1/assets/{aid}/download默认下载原文件，附加?format=mp3获取
 - 素材库隐藏任务参考图副本，保留原素材与任务文件；修复节点层叠、连续添加镜头、端口显隐和下载文字点击范围。
 
 详见[分镜脚本](docs/storyboard.md)、[逐镜视频](docs/canvas-video.md)、[素材副本隔离与片段拼接](docs/asset-dedup-concat.md)。
+
+## 数字人与空间预演
+
+- [SenseNova-Realita 数字人](docs/digital-human.md)：音频驱动、参考声音、自动配音和原生 Ref2VA；当前验收范围为离线短片。
+- [数字人修复验收](docs/realita-repair-acceptance-20261214.md)
+- [空间预演](docs/spatial-previs.md)与[白模转成片](docs/whitebox-to-final.md)

@@ -62,3 +62,46 @@ def test_deleted_shot_invalid_and_resource_type_enforced(client):
     cid=client.post('/api/v1/studio/canvases',json={'title':'bad'}).json()['id']
     assert client.put('/api/v1/studio/canvases/'+cid,json={'title':'bad','version':0,'document':doc}).status_code==422
 
+
+@pytest.mark.parametrize('number',[1,2])
+def test_manual_prompt_selects_exact_number_and_queue(client,monkeypatch,number):
+    monkeypatch.setattr(video_backend,'configured',lambda:True)
+    assets=[upload(client),upload(client)];doc=video_document();v=doc['nodes'][3]
+    v['video_assets']=[{k:a[k] for k in ['key','name','kind']} for a in assets]
+    v['actual_prompt']=f'女孩走向 @图{number} 中的窗户，镜头推进。'
+    cid,_=canvas(client,doc);r=client.get('/api/v1/studio/canvases/'+cid+'/video-plan?node_id=v');assert r.status_code==200,r.text
+    plan=r.json();assert plan['prompt']==v['actual_prompt'] and plan['manual_prompt']
+    assert plan['references'][0]['key']==assets[number-1]['key'] and len(plan['references'])==1
+    assert [r['tag'] for r in plan['available_references']]==['图1','图2']
+    assert [r['used'] for r in plan['available_references']]==[number==1,number==2]
+    r=request(client,cid);assert r.status_code==202,r.text
+    with db() as con:
+        value=json.loads(con.execute('SELECT input FROM video_jobs WHERE id=?',(r.json()['job_id'],)).fetchone()[0])
+        assert value['prompt']==v['actual_prompt'] and '参考图1' in value['compiled_prompt']
+        assert len(value['reference_paths'])==1
+        mark=con.execute('SELECT source_key FROM video_internal_refs WHERE id=?',(value['references'][0]['asset_id'],)).fetchone()
+        assert mark[0]==assets[number-1]['key']
+
+@pytest.mark.parametrize('text',['','   ','画面参考 @图1','画面参考 @图3'])
+def test_invalid_manual_prompt_blocks_queue(client,monkeypatch,text):
+    monkeypatch.setattr(video_backend,'configured',lambda:True);doc=video_document();doc['nodes'][3]['actual_prompt']=text
+    with db() as con:before=con.execute('SELECT COUNT(*) FROM video_jobs').fetchone()[0]
+    cid,_=canvas(client,doc);assert request(client,cid).status_code==422
+    with db() as con:assert con.execute('SELECT COUNT(*) FROM video_jobs').fetchone()[0]==before
+
+
+def test_manual_prompt_reset_and_keyframes(client):
+    asset=upload(client);doc=video_document();v=doc['nodes'][3]
+    v['video_assets']=[{k:asset[k] for k in ['key','name','kind']}];v['actual_prompt']='自定义 @图1 画面'
+    assert compile_video(doc,'v')['prompt']==v['actual_prompt']
+    v['actual_prompt']=None;automatic=compile_video(doc,'v');assert not automatic['manual_prompt'] and '台词/旁白提示' in automatic['prompt']
+    v['video_settings']['mode']='first_last';v['actual_prompt']='以@图1作为首帧，镜头推进'
+    assert compile_video(doc,'v')['references'][0]['role']=='first'
+    v['actual_prompt']='参考 @图1'
+    with pytest.raises(HTTPException):compile_video(doc,'v')
+
+
+def test_actual_prompt_restricted_to_video_nodes(client):
+    from app.studio_workspace import CanvasNode
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError):CanvasNode(id='n',kind='note',x=0,y=0,width=300,height=300,actual_prompt='bad')

@@ -64,3 +64,7 @@ async function initH3(){try{await window.videoSessionReady;if(!draftKey)return;v
   await loadVideoJobs()
 }catch(error){el('videoJobStatus').textContent=error.message;notify(error.message);updateH3Controls()}}
 el('h3Model').onchange=()=>{h3SelectedModels[creativeMode]=el('h3Model').value;window.normalizeVideoParameters();updateH3Controls();scheduleH3Interpretation()};window.videoModelReady=initH3();
+
+window.addEventListener('pageshow',e=>{if(e.persisted&&videoIteration)loadVideoJobs()});
+window.addEventListener('focus',()=>{if(videoIteration)loadVideoJobs()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&videoIteration)loadVideoJobs()});

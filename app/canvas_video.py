@@ -57,7 +57,6 @@ def compile_video(document,node_id):
         elif n['kind']=='video_generator':raise HTTPException(422,'视频生成节点不能作为图片参考')
     own=target.get('text','').strip() or shot_prompt.strip()
     prompt='\n'.join(p for p in [own]+prompts+['画风：'+s for s in styles if s]+(['台词/旁白提示：'+dialogue] if dialogue else []) if p)
-    if not prompt.strip():raise HTTPException(422,'请填写视频描述或连接有提示词的镜头')
     resources.extend(a['key'] for a in target.get('video_assets',[]));resources=list(dict.fromkeys(resources))
     if settings['mode']=='text':resources=[]
     if settings['mode']=='first_last' and not 1<=len(resources)<=2:raise HTTPException(422,'首尾帧模式需要1—2张图片；第一张为首帧，第二张为尾帧')
@@ -65,10 +64,23 @@ def compile_video(document,node_id):
     roles=['first','last'] if settings['mode']=='first_last' else ['reference']*len(resources)
     refs=[{'key':key,'tag':'图'+str(i+1),'role':roles[i]} for i,key in enumerate(resources)]
     if refs:prompt+='\n'+ '；'.join(('以@'+r['tag']+'作为'+{'first':'首帧','last':'尾帧','reference':'参考图'}[r['role']]) for r in refs)
+    automatic_prompt=prompt
+    manual=target.get('actual_prompt') is not None
+    if manual:prompt=target['actual_prompt']
+    if not prompt.strip():raise HTTPException(422,'实际提交描述不能为空，请填写内容或恢复自动合并')
     if len(prompt)>6000:raise HTTPException(422,'合并后的视频提示词超过6000字，请缩短输入')
-    value={'prompt':prompt,'references':refs,'settings':settings,'shot':shot_meta}
+    # Keep numbering tied to the candidate resource map, then resolve only the
+    # images actually mentioned in the final editable text. Never bind by a name alone.
+    from .video_references import infer_bindings
+    from .video_backend import Reference
+    ids={format(i+1,'032x'):r for i,r in enumerate(refs)}
+    bindings=infer_bindings(prompt,[Reference(asset_id=k,tag=r['tag'],role=r['role']) for k,r in ids.items()])
+    selected=[ids[b['asset_id']]|{'role':b['role']} for b in bindings]
+    if refs and not selected:raise HTTPException(422,'实际提交描述未引用参考图，请使用 @图1 等编号，或切换纯文字模式')
+    if settings['mode']=='first_last' and any(r['role']=='reference' for r in selected):raise HTTPException(422,'首尾帧模式请明确写明“@图1作为首帧”或“@图2作为尾帧”')
+    value={'prompt':prompt,'references':selected,'settings':settings,'shot':shot_meta}
     value['fingerprint']=hashlib.sha256(json.dumps(value,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
-    return value
+    return value|{'available_references':refs,'automatic_prompt':automatic_prompt,'manual_prompt':manual}
 
 class RunVideo(BaseModel):
     version:int=Field(ge=0)
@@ -95,6 +107,12 @@ def register(router,root,db,uid,canvas,resolve,public):
                 asset=resolve(ref['key'],con)
                 if asset['kind']!='image':raise HTTPException(422,'视频参考必须是图片')
                 ref.update(name=asset['name'],url=public(asset)['url'])
+            selected={r['key'] for r in value['references']}
+            for ref in value['available_references']:
+                try:
+                    asset=resolve(ref['key'],con)
+                    ref.update(name=asset['name'],url=public(asset)['url'],used=ref['key'] in selected,available=True)
+                except HTTPException:ref.update(name='图片已移除或不可用',url=None,used=False,available=False)
             return value|{'ready':video_backend.configured()}
     @router.post('/canvases/{cid}/video-runs',status_code=202)
     def run(cid:str,body:RunVideo):

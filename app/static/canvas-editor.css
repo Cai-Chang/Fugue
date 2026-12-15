@@ -26,3 +26,8 @@ body.canvas-page :is(input,textarea,select):disabled{-webkit-text-fill-color:#00
 .canvas-page .canvas-bottom-navigation .canvas-tool-divider{min-width:1px}
 @media(max-width:1200px){.canvas-page .canvas-bottom-navigation{left:18px;bottom:70px}.canvas-bottom-tools{bottom:18px}}
 @media(max-width:700px){.canvas-page .canvas-bottom-navigation{left:50%;bottom:65px;transform:translateX(-50%);padding:4px 6px}.canvas-bottom-tools{bottom:14px;padding:5px}.canvas-bottom-tools button{width:29px;height:29px}.canvas-page .canvas-bottom-navigation button{width:27px;min-width:27px;height:27px}.canvas-page .canvas-stage{min-height:350px}}
+
+/* Keep status messages above both bottom toolbars. */
+body.canvas-page #notice{bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:1000;color:#fff!important;max-width:min(640px,calc(100vw - 32px));white-space:pre-line;overflow-wrap:anywhere;line-height:1.6;pointer-events:none}
+@media(max-width:1200px){body.canvas-page #notice{bottom:calc(132px + env(safe-area-inset-bottom,0px))}}
+@media(max-width:700px){body.canvas-page #notice{bottom:calc(122px + env(safe-area-inset-bottom,0px))}}

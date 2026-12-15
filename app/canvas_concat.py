@@ -25,7 +25,7 @@ def compile_concat(document,node_id):
     for edge in document.get('edges',[]):
         if edge['target']!=node_id:continue
         n=by[edge['source']]
-        if n['kind'] not in ('video','video_generator','video_concat'):raise HTTPException(422,'片段拼接只接收视频节点')
+        if n['kind'] not in ('video','video_generator','video_concat','motion_finish'):raise HTTPException(422,'片段拼接只接收视频节点')
         if not n.get('resource'):raise HTTPException(422,'上游视频尚未完成，请先生成或选择视频')
         sources['node:'+n['id']]={'key':n['resource'],'name':n.get('text','')[:80] or '视频片段','source_node':n['id']}
     for a in target.get('concat_assets',[]):sources['asset:'+a['key']]={'key':a['key'],'name':a['name'],'source_node':None}

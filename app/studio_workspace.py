@@ -10,8 +10,13 @@ from .canvas_workflow import ImageSettings,CanvasEdge,validate_graph,register_ro
 from .storyboard import Shot,ShotAsset
 from .canvas_video import VideoSettings
 from .canvas_concat import ConcatSettings
+from .motion_backend import MotionSettings,Binding
 
 def initialize(db):
+    from . import motion_backend
+    motion_backend.initialize(db)
+    from . import spatial_backend
+    spatial_backend.initialize(db)
     from . import canvas_exchange
     canvas_exchange.initialize(db)
     from . import resource_provenance
@@ -29,7 +34,7 @@ def initialize(db):
 class CanvasNode(BaseModel):
     model_config=ConfigDict(extra='forbid',allow_inf_nan=False)
     id:str=Field(pattern=r'^[a-zA-Z0-9_-]{1,64}$')
-    kind:Literal['note','style','storyboard','image_generator','video_generator','video_concat','image','video','audio']='note'
+    kind:Literal['note','style','storyboard','image_generator','video_generator','video_concat','spatial','motion_finish','image','video','audio']='note'
     x:float=Field(default=0,ge=-1000000,le=1000000)
     y:float=Field(default=0,ge=-1000000,le=1000000)
     width:int=Field(default=300,ge=180,le=1600)
@@ -42,13 +47,18 @@ class CanvasNode(BaseModel):
     settings:ImageSettings|None=None
     video_settings:VideoSettings|None=None
     video_assets:list[ShotAsset]=Field(default_factory=list,max_length=8)
+    actual_prompt:str|None=Field(default=None,max_length=6000)
     concat_settings:ConcatSettings|None=None
     concat_assets:list[ShotAsset]=Field(default_factory=list,max_length=40)
     concat_order:list[str]=Field(default_factory=list,max_length=40)
+    motion_settings:MotionSettings|None=None
+    motion_refs:list[Binding]=Field(default_factory=list,max_length=8)
+    motion_control_id:str|None=Field(default=None,pattern=r'^[a-f0-9]{32}$')
     run_id:str|None=Field(default=None,pattern=r'^[a-f0-9]{32}$')
     resource:str|None=Field(default=None,pattern=r'^(upload|reference|generated|music):[a-f0-9-]{1,64}$')
     @model_validator(mode='after')
     def resource_type(self):
+        if self.kind!='motion_finish' and (self.motion_settings or self.motion_refs or self.motion_control_id):raise ValueError('运动控制参数仅限白模转成片节点')
         if 0<self.storyboard_duration<.5:raise ValueError('单镜时长至少0.5秒')
         if self.kind!='storyboard' and (self.shots or self.active_shot_id):raise ValueError('只有分镜节点支持镜头表')
         if self.kind!='storyboard' and (self.storyboard_count or self.storyboard_duration):raise ValueError('分镜参数仅限分镜节点')
@@ -60,6 +70,7 @@ class CanvasNode(BaseModel):
         if self.kind!='image_generator' and self.settings:raise ValueError('图片参数仅限图片生成节点')
         if self.kind not in ('image_generator','video_generator','video_concat') and self.run_id:raise ValueError('生成任务仅限生成节点')
         if self.kind!='video_generator' and (self.video_settings or self.video_assets):raise ValueError('视频参数仅限视频生成节点')
+        if self.kind!='video_generator' and self.actual_prompt is not None:raise ValueError('最终视频提示词仅限视频节点')
         if any(a.kind!='image' for a in self.video_assets):raise ValueError('视频参考只能关联图片')
         if self.kind!='video_concat' and (self.concat_settings or self.concat_assets or self.concat_order):raise ValueError('拼接参数仅限拼接节点')
         if any(a.kind!='video' for a in self.concat_assets):raise ValueError('拼接只能关联视频')
@@ -165,7 +176,7 @@ def router_for(root,db,require_session):
                 if node.resource:
                     try:
                         resource=resolve(node.resource,con)
-                        if resource['kind']!=({'image_generator':'image','video_generator':'video','video_concat':'video'}.get(node.kind,node.kind)):raise HTTPException(422,'节点类型与素材不符')
+                        if resource['kind']!=({'image_generator':'image','video_generator':'video','video_concat':'video','motion_finish':'video'}.get(node.kind,node.kind)):raise HTTPException(422,'节点类型与素材不符')
                     except HTTPException as error:
                         if error.status_code!=404 or node.resource not in previous:raise
             now=time.time();version=body.version+1
@@ -232,6 +243,10 @@ def router_for(root,db,require_session):
             mark(con,new,uid(),source+':'+aid)
         return {'asset_id':new,'name':item['name']}
     register_routes(router,root,db,uid,canvas,resolve,public)
+    from . import spatial_backend
+    spatial_backend.register(router,root,db,uid,canvas)
+    from . import motion_backend
+    motion_backend.register(router,root,db,uid,canvas,resolve,public)
     from . import canvas_exchange
     canvas_exchange.register_private(router,db,uid,canvas,resolve,CanvasDocument)
     combined=APIRouter();combined.include_router(router);combined.include_router(canvas_exchange.public_router(db,resolve))

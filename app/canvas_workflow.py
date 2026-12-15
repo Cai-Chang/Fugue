@@ -38,6 +38,10 @@ def validate_graph(nodes,edges):
             if target.kind!='storyboard' or edge.target_shot_id not in {s.id for s in target.shots}:raise ValueError('镜头连接点不存在')
             if by_id[edge.source].kind not in ('note','style','image','image_generator'):raise ValueError('镜头参考支持文字、画风或图片节点')
         source_kind=by_id[edge.source].kind;target_kind=by_id[edge.target].kind
+        if source_kind=='spatial' or target_kind=='motion_finish' or source_kind=='motion_finish':
+            allowed=(source_kind=='spatial' and target_kind=='motion_finish') or (target_kind=='motion_finish' and source_kind in ('note','style','image','image_generator')) or (source_kind=='motion_finish' and target_kind=='video_concat')
+            if not allowed:raise ValueError('白模转成片接收空间预演、提示词和图片；输出只连接片段拼接')
+            degree[edge.target]+=1;children[edge.source].append(edge.target);continue
         if any(by_id[n].kind not in ('note','style','storyboard','image','image_generator','video_generator','video_concat','video') for n in (edge.source,edge.target)):raise ValueError('该节点类型不支持工作流连接')
         if source_kind in ('video','video_generator','video_concat') and target_kind!='video_concat':raise ValueError('视频结果只能连接片段拼接节点')
         if target_kind=='video_concat' and source_kind not in ('video','video_generator','video_concat'):raise ValueError('拼接只接收视频片段')

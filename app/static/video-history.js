@@ -19,7 +19,7 @@
       if(!data.items.length)grid.append(node('p','history-empty',$('historySearch').value||$('historyState').value!=='all'?'没有匹配的记录，试试其他条件。':'还没有生成记录。从一句描述开始第一次创作吧。'));
       data.items.forEach(job=>{
         const card=node('article','history-card'),button=node('button'),thumb=node('div','history-thumb'),copy=node('div','history-card-copy');button.type='button';button.setAttribute('aria-label','预览：'+job.prompt);
-        if(job.state==='succeeded'){const image=node('img');image.src='/api/v1/video/jobs/'+job.id+'/poster';image.loading='lazy';image.alt=job.kind==='image'?'生成图片预览':'生成视频的首帧预览';image.onerror=()=>{image.hidden=true};thumb.append(image)}
+        if(job.state==='succeeded'&&job.url){const image=node('img');image.src='/api/v1/video/jobs/'+job.id+'/poster';image.loading='lazy';image.alt=job.kind==='image'?'生成图片预览':'生成视频的首帧预览';image.onerror=()=>{image.hidden=true};thumb.append(image)}
         thumb.append(node('span','',status(job)));copy.append(node('strong','',job.prompt),node('p','',metadata(job)),node('p','',new Date(job.created*1000).toLocaleString('zh-CN',{hour12:false})));button.append(thumb,copy);button.onclick=()=>show(job);card.append(button);grid.append(card);
       });
       if(selected&&$('historyDialog').open){const updated=data.items.find(job=>job.id===selected.id)||await api('/jobs/'+selected.id);if(version===sequence)show(updated)}
