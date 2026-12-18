@@ -30,7 +30,7 @@ def register_private(router,db,uid,canvas,resolve,Document):
             doc=copy.deepcopy(payload['document']);title=payload.get('title','导入的画境')
             if not isinstance(title,str) or len(title)>80:raise ValueError()
             # Public/export metadata is descriptive only. No paths/URLs are fetched.
-            for item in doc.get('nodes',[]):item.pop('asset',None);item.pop('run_id',None)
+            for item in doc.get('nodes',[]):item.pop('asset',None);item.pop('run_id',None);item.pop('director_choices',None);item.pop('director_state',None)
             value=Document.model_validate(doc)
         except (ValueError,TypeError,AttributeError,UnicodeError,RecursionError,ValidationError):raise HTTPException(422,'请选择赋格导出的有效画布JSON文件；节点、连线或字段不符合要求') from None
         warnings=[];missing=set()
@@ -119,6 +119,7 @@ def public_router(db,resolve):
                 for shot in item.get('shots',[]):shot['assets']=[]
                 has_media=bool(item.pop('resource',None) and row['include_media'])
                 item.pop('run_id',None)
+                item.pop('director_choices',None);item.pop('director_state',None)
                 if has_media:item['shared_media']='/api/v1/canvas-shares/'+sid+'/assets/'+item['id']
         return JSONResponse({'title':row['title'],'document':doc,'expires':row['expires'],'read_only':True},headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer'})
 

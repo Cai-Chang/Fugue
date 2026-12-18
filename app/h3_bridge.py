@@ -43,7 +43,16 @@ def main():
         return build_graph(h3.WORKFLOWS,prompt,image,last_image,list(reference_images or []),width,height,duration,seed,prefix)
     h3.build_h3_graph=graph_adapter
     def progress(stage,percent,steps=None):print(json.dumps({'stage':stage,'percent':percent,'steps':steps}),flush=True)
-    h3.generate_h3_video(prompt=request['prompt'],image_path=request.get('first'),last_image_path=request.get('last'),reference_image_paths=request.get('references',[]),save_path=request['output'],ratio=request['ratio'],resolution=request['resolution'],duration=request['duration'],seed=request['seed'],progress_callback=progress)
+    from h3_resolution import HD
+    high=request['resolution'] in HD
+    if high:
+        config_file=Path(os.environ.get('FUGUE_OPEN_H3_CONFIG','/data/bld/open-h3-regenerate/config.json'))
+        if not config_file.is_file() or not Path(json.loads(config_file.read_text())['verified']).is_file():raise RuntimeError('高清重生成服务尚未准备完成')
+    destination=str(Path(request['output']).with_name('draft-768p.mp4')) if high else request['output']
+    h3.generate_h3_video(prompt=request['prompt'],image_path=request.get('first'),last_image_path=request.get('last'),reference_image_paths=request.get('references',[]),save_path=destination,ratio=request['ratio'],resolution='768P' if high else request['resolution'],duration=request['duration'],seed=request['seed'],progress_callback=(lambda s,p,*a:progress('draft_'+s,int(p*.52))) if high else progress)
+    if high:
+        from open_h3_bridge import regenerate
+        regenerate(h3,request,progress)
     print(json.dumps({'done':True}),flush=True)
 
 if __name__=='__main__':main()

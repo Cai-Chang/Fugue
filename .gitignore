@@ -55,3 +55,8 @@ config/h3-service.json
 
 # Private image runtime configuration
 config/image-service.json
+
+# Small licensed browser dependencies required by spatial canvas
+!app/static/vendor/
+!app/static/vendor/three/
+!app/static/vendor/three/**

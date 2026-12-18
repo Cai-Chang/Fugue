@@ -1,0 +1,8 @@
+ComfyUI_MiniMaxH3_Director, AIMixer.
+Pinned revision 6aad6daaa8b80f4231ba624a5a85bcaf4df9fe26.
+https://github.com/AIMixer/ComfyUI_MiniMaxH3_Director
+Fugue changes: per-node authenticated host imports, editor exports, pearl theme palette, and the CSRF header for pack imports. Additional styling is in canvas-director.css.
+
+Fugue localization: Chinese-first default with a separate locale preference key; technical identifiers remain unchanged.
+
+Fugue timeline changes: subtle track palette, in-place reorder feedback, and redraw on mouse release.

@@ -9,7 +9,13 @@ from .video_references import infer_bindings
 from . import image_backend
 
 RATIOS=['16:9','9:16','1:1','4:3','3:4']
-RESOLUTIONS=['480P','768P']
+from .h3_resolution import RESOLUTIONS,HD,dimensions
+
+def highres_ready():
+    p=Path(os.environ.get('FUGUE_OPEN_H3_CONFIG','/data/bld/open-h3-regenerate/config.json'))
+    try:
+        cfg=json.loads(p.read_text());return Path(cfg['verified']).is_file() and Path(cfg['accepted']).is_file()
+    except (OSError,ValueError,KeyError):return False
 STAGES={'waiting_gpu':'等待 GPU 空闲','loading_model':'加载 H3 模型','queued':'等待推理','encoding':'编码参考素材','sampling':'生成视频','decoding':'解码音视频','fetching':'保存视频','loading':'加载模型'}
 PROCESSES={}
 
@@ -75,7 +81,7 @@ def router_for(root,db,require_session):
         if not row:raise HTTPException(404,'视频任务不存在')
         return row
     @router.get('/models')
-    def models():return {'models':[{'id':'minimax-h3-int8','name':'MiniMax H3 · INT8','kind':'video','ready':configured(),'ratios':RATIOS,'resolutions':RESOLUTIONS,'duration_min':5,'duration_max':15,'reference_limit':6,'roles':['first','last','reference']}]+image_backend.models(), 'ready':configured()}
+    def models():return {'models':[{'id':'minimax-h3-int8','name':'MiniMax H3 · INT8','kind':'video','ready':configured(),'ratios':RATIOS,'resolutions':RESOLUTIONS,'default_resolution':'768P','highres_ready':highres_ready(),'duration_min':5,'duration_max':15,'reference_limit':6,'roles':['first','last','reference']}]+image_backend.models(), 'ready':configured()}
     @router.post('/interpret')
     def interpret(body:VideoRequest):
         if body.kind=='image':
@@ -121,6 +127,7 @@ def router_for(root,db,require_session):
     @router.post('/jobs',status_code=202)
     def submit(body:VideoRequest):
         if not (image_backend.configured() if body.kind=='image' else configured()):raise HTTPException(503,'所选生成服务尚未配置')
+        if body.kind=='video' and body.resolution in HD and not highres_ready():raise HTTPException(503,'Open-H3-Regenerate 权重尚在准备，请稍后重试或选择 768P')
         jid=uuid.uuid4().hex;now=time.time()
         with db() as con:
             con.execute('BEGIN IMMEDIATE')
@@ -133,7 +140,7 @@ def router_for(root,db,require_session):
         with db() as con:visible=available(con,'generated',row['id'])
         value=json.loads(row['input'])
         control={'depth':'H3 深度','pose':'H3 骨骼姿态','lines':'H3 建筑线条','canny':'H3 轮廓边缘','duo':'H3 深度 + 骨骼','camera':'Wan 2.1 相机轨迹'}.get(value.get('mode','depth'),'白模')
-        return {k:row[k] for k in ['id','state','stage','error','created','updated','progress']}|{'kind':value.get('kind','video'),'model_name':(control+' · 控制预览' if value.get('operation')=='motion_controls' else control+' · 成片' if value.get('operation')=='motion_finish' else '空间预演 · Blender' if value.get('operation')=='spatial' else '片段拼接 · FFmpeg' if value.get('operation')=='concat' else 'SenseNova-Realita · 数字人' if value.get('operation')=='digital_human' else image_backend.MODELS.get(value['model'],'MiniMax H3 · INT8')),'width':value.get('width'),'height':value.get('height'),'engine':value.get('engine'),'prompt':value['prompt'],'model':value['model'],'ratio':value['ratio'],'resolution':value['resolution'],'duration':value['duration'],'seed':value.get('seed',42),'references':value['references'],'url':'/api/v1/video/jobs/'+row['id']+'/output' if row['state']=='succeeded' and visible else None}
+        return {k:row[k] for k in ['id','state','stage','error','created','updated','progress']}|{'kind':value.get('kind','video'),'model_name':(control+' · 控制预览' if value.get('operation')=='motion_controls' else control+' · 成片' if value.get('operation')=='motion_finish' else '空间预演 · Blender' if value.get('operation')=='spatial' else '片段拼接 · FFmpeg' if value.get('operation')=='concat' else 'MiniMax H3 · 导演台' if value.get('operation')=='director' else 'SenseNova-Realita · 数字人' if value.get('operation')=='digital_human' else image_backend.MODELS.get(value['model'],'MiniMax H3 · INT8')),'width':value.get('width'),'height':value.get('height'),'engine':value.get('engine'),'prompt':value['prompt'],'model':value['model'],'ratio':value['ratio'],'resolution':value['resolution'],'duration':value['duration'],'seed':value.get('seed',42),'references':value['references'],'url':'/api/v1/video/jobs/'+row['id']+'/output' if row['state']=='succeeded' and visible else None}
     @router.get('/history')
     def history(offset:int=Query(0,ge=0),limit:int=Query(24,ge=1,le=60),q:str=Query('',max_length=100),state:Literal['all','succeeded','running','failed','canceled']='all',kind:Literal['all','video','image']='all'):
         where='user_id=?';params=[uid()]
@@ -173,12 +180,14 @@ def router_for(root,db,require_session):
     @router.post('/jobs/{jid}/regenerate',status_code=202)
     def regenerate(jid:str):
         source=job(jid);value=json.loads(source['input'])
+        if value.get('operation')=='director':raise HTTPException(409,'请在导演工作台中选中对应镜头重新生成')
         if value.get('operation')=='digital_human':raise HTTPException(409,'请在数字人工作台重新提交，以保持人物和声音输入完整')
         if value.get('operation')=='concat':raise HTTPException(409,'请在片段拼接节点中调整输入并重新提交')
         if value.get('operation')=='spatial':raise HTTPException(409,'请进入空间预演工作室，保存场景后重新渲染')
         if value.get('operation') in ('motion_controls','motion_finish'):raise HTTPException(409,'请在白模转成片节点中重新提交，以保持控制序列和外观绑定一致')
         image=value.get('kind')=='image'
         if not (image_backend.configured() if image else configured()):raise HTTPException(503,'所选生成服务尚未配置')
+        if not image and value.get('resolution') in HD and not highres_ready():raise HTTPException(503,'高清重生成服务尚未就绪')
         if source['state'] in ('queued','running'):raise HTTPException(409,'当前版本仍在生成，请等待完成')
         if image:image_backend.dimensions(value['ratio'],value['resolution'])
         elif value['ratio'] not in RATIOS or value['resolution'] not in RESOLUTIONS or not 5<=value['duration']<=15:raise HTTPException(422,'该历史版本的参数当前不受支持')
@@ -266,10 +275,11 @@ async def worker(root,db):
             image=data.get('kind')=='image';cfg=image_backend.config_path() if image else config_path();config=json.loads(cfg.read_text());folder=root/'video'/'jobs'/jid;folder.mkdir(parents=True,exist_ok=True)
             request=folder/'request.json';destination=folder/('image.png' if image else 'video.mp4')
             payload={'prompt':data['compiled_prompt'],'first':data['first'],'last':data['last'],'references':data['reference_paths'],'output':str(destination),'ratio':data['ratio'],'resolution':data['resolution'],'duration':data['duration'],'seed':data['seed']}
+            if data.get('director_native'):payload.update(director_native=data['director_native'],director_cache=data['director_cache'])
             if image:payload.update(model=data['model'],engine=data['engine'],width=data['width'],height=data['height'])
             request.write_text(json.dumps(payload,ensure_ascii=False));request.chmod(0o600)
             python=config.get('h3_python',config['python']) if image and data['model']=='minimax-h3-image' else config['python']
-            process=await asyncio.create_subprocess_exec(python,str(Path(__file__).with_name('image_bridge.py' if image else 'h3_bridge.py')),str(request),stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE,env={**os.environ,('FUGUE_IMAGE_CONFIG' if image else 'FUGUE_H3_CONFIG'):str(cfg)},start_new_session=True)
+            process=await asyncio.create_subprocess_exec(python,str(Path(__file__).with_name('image_bridge.py' if image else 'director_bridge.py' if data.get('operation')=='director' else 'h3_bridge.py')),str(request),stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE,env={**os.environ,('FUGUE_IMAGE_CONFIG' if image else 'FUGUE_H3_CONFIG'):str(cfg)},start_new_session=True)
             PROCESSES[jid]=process
             async def consume(stream,error=False):
                 tail=[]
@@ -279,13 +289,14 @@ async def worker(root,db):
                     else:
                         try:event=json.loads(text)
                         except ValueError:continue
-                        if event.get('stage'):update(jid,stage=({'loading_model':'加载图片模型','sampling':'生成图片','decoding':'解码图片','encoding':'编码参考图'}.get(event['stage'],STAGES.get(event['stage'],'模型正在处理')) if image else STAGES.get(event['stage'],'模型正在处理')),progress=max(0,min(99,int(event.get('percent') or 0))))
+                        if not isinstance(event,dict):continue
+                        if event.get('stage'):update(jid,stage=({'loading_model':'加载图片模型','sampling':'生成图片','decoding':'解码图片','encoding':'编码参考图'}.get(event['stage'],STAGES.get(event['stage'], '生成 768P 原片' if event['stage'].startswith('draft_') else {'regen_loading':'加载高清重生成模型','regen_sampling':'Open-H3 高清重生成','regen_encoding':'封装高清视频与原音轨'}.get(event['stage'],'模型正在处理'))) if image else STAGES.get(event['stage'], '生成 768P 原片' if event['stage'].startswith('draft_') else {'regen_loading':'加载高清重生成模型','regen_sampling':'Open-H3 高清重生成','regen_encoding':'封装高清视频与原音轨'}.get(event['stage'],'模型正在处理'))),progress=max(0,min(99,int(event.get('percent') or 0))))
                 return tail
             readers=[asyncio.create_task(consume(process.stdout)),asyncio.create_task(consume(process.stderr,True))]
             started=time.monotonic();canceled=False
             while process.returncode is None:
                 with db() as con:cancel=con.execute('SELECT cancel FROM video_jobs WHERE id=?',(jid,)).fetchone()['cancel']
-                if cancel or time.monotonic()-started>7200:
+                if cancel or time.monotonic()-started>(18000 if data.get('resolution') in HD and not image else 7200):
                     canceled=bool(cancel);os.killpg(process.pid,signal.SIGTERM)
                     try:await asyncio.wait_for(process.wait(),15)
                     except asyncio.TimeoutError:os.killpg(process.pid,signal.SIGKILL);await process.wait()
@@ -294,7 +305,7 @@ async def worker(root,db):
             await process.wait();results=await asyncio.gather(*readers)
             with db() as con:canceled=canceled or bool(con.execute('SELECT cancel FROM video_jobs WHERE id=?',(jid,)).fetchone()['cancel'])
             if canceled:update(jid,state='canceled',stage='已取消')
-            elif process.returncode:raise RuntimeError('生成失败，请查看服务日志。'+(' '+results[1][-1][:180] if results[1] else ''))
+            elif process.returncode:raise RuntimeError('生成失败，请查看服务日志。'+(' '+next((line for line in reversed(results[1]) if line.strip()),'')[:300] if results[1] else ''))
             elif not destination.is_file() or destination.stat().st_size<100:raise RuntimeError('H3 未返回有效视频')
             else:
                 if image:
@@ -302,7 +313,18 @@ async def worker(root,db):
                     with Image.open(destination) as generated:
                         generated.load()
                         if generated.format!='PNG' or generated.size!=(data['width'],data['height']):raise RuntimeError('图片输出格式或尺寸不符合所选参数')
-                update(jid,state='succeeded',stage='生成完成',output=str(destination),progress=100)
+                final_stage='生成完成'
+                if data.get('director_native') and (folder/'director-summary.json').is_file():
+                    if json.loads((folder/'director-summary.json').read_text()).get('awaiting_confirmation'):final_stage='一采已生成，等待确认精修'
+                if data.get('director_native') or (not image and data.get('resolution') in HD):
+                    import subprocess as metadata_subprocess,math
+                    probe=await asyncio.to_thread(metadata_subprocess.run,['ffprobe','-v','error','-show_entries','stream=codec_type,width,height:format=duration','-of','json',str(destination)],capture_output=True,text=True,timeout=20)
+                    if probe.returncode:raise RuntimeError('视频输出未通过媒体格式检查')
+                    info=json.loads(probe.stdout);picture=next(s for s in info['streams'] if s['codec_type']=='video');width,height=picture['width'],picture['height'];factor=math.gcd(width,height)
+                    if not data.get('director_native') and (width,height)!=dimensions(data['ratio'],data['resolution']):raise RuntimeError('高清输出实际尺寸与所选规格不符')
+                    data.update(width=width,height=height,ratio=f'{width//factor}:{height//factor}',resolution=data['resolution'] if not data.get('director_native') else str(min(width,height))+'P',duration=float(info['format']['duration']) if data.get('director_native') else data['duration'],actual_duration=float(info['format']['duration']))
+                    with db() as con:con.execute('UPDATE video_jobs SET input=? WHERE id=?',(json.dumps(data,ensure_ascii=False),jid))
+                update(jid,state='succeeded',stage=final_stage,output=str(destination),progress=100)
         except asyncio.CancelledError:
             if process and process.returncode is None:
                 with contextlib.suppress(ProcessLookupError):os.killpg(process.pid,signal.SIGTERM)

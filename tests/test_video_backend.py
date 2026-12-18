@@ -81,7 +81,10 @@ def test_video_endpoints_auth_assets_validation_and_cancel(monkeypatch):
                 assert client.get('/api/v1/video/references/'+aid).status_code==404
                 monkeypatch.setattr(vb,'configured',lambda:True)
                 assert client.post('/api/v1/video/jobs',json={'prompt':'@图1作为首帧','references':[{'asset_id':aid,'tag':'图1','role':'first'}]},headers={'X-Music-Client':'web'}).status_code==404
-                assert client.post('/api/v1/video/jobs',json={'prompt':'test','resolution':'2K'},headers={'X-Music-Client':'web'}).status_code==422
+                assert client.post('/api/v1/video/jobs',json={'prompt':'test','resolution':'2K'},headers={'X-Music-Client':'web'}).status_code==503
+                monkeypatch.setattr(vb,'highres_ready',lambda:True)
+                hd=client.post('/api/v1/video/jobs',json={'prompt':'test','resolution':'2K'},headers={'X-Music-Client':'web'});assert hd.status_code==202
+                assert client.post('/api/v1/video/jobs/'+hd.json()['id']+'/cancel',headers={'X-Music-Client':'web'}).status_code==200
                 created=client.post('/api/v1/video/jobs',json={'prompt':'test'},headers={'X-Music-Client':'web'})
                 assert created.status_code==202
                 jid=created.json()['id']

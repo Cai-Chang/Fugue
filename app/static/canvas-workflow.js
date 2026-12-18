@@ -7,14 +7,16 @@ window.CanvasWorkflow={create(options){
   const video=CanvasVideo.create({...options,uid});
   const concat=CanvasConcat.create({...options,uid});
   const motion=CanvasMotion.create({...options,uid});
-  const labels={motion_finish:'白模转成片',spatial:'空间预演',note:'文字 / 故事',style:'项目画风',storyboard:'分镜脚本',image_generator:'图片生成',video_generator:'视频生成',video_concat:'片段拼接',image:'参考图片',video:'视频素材',audio:'音频素材'};
+  const director=CanvasDirector.create({...options,uid});
+  const labels={director:'导演工作台',motion_finish:'白模转成片',spatial:'空间预演',note:'文字 / 故事',style:'项目画风',storyboard:'分镜脚本',image_generator:'图片生成',video_generator:'视频生成',video_concat:'片段拼接',image:'参考图片',video:'视频素材',audio:'音频素材'};
   async function videoApi(path,body){const r=await fetch('/api/v1/video'+path,{method:body?'POST':'GET',headers:{'X-Music-Client':'web',...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});const v=await r.json();if(!r.ok)throw Error(typeof v.detail==='string'?v.detail:'任务请求失败');return v}
   function addNode(kind,point){
     if(doc().nodes.length>=100)throw Error('每张画布最多100个节点');options.remember();
-    const item={id:uid(),kind,x:point?.x??150,y:point?.y??120,width:kind==='motion_finish'?460:kind==='video_concat'?520:kind==='video_generator'?520:kind==='storyboard'?1000:kind==='image_generator'?380:300,text:'',resource:null};
+    const item={id:uid(),kind,x:point?.x??150,y:point?.y??120,width:kind==='director'?1200:kind==='motion_finish'?460:kind==='video_concat'?520:kind==='video_generator'?520:kind==='storyboard'?1000:kind==='image_generator'?380:300,text:'',resource:null};
     if(kind==='image_generator')item.settings={model:'qwen-image',ratio:'16:9',resolution:'720P',seed:42};
     if(kind==='video_concat'){item.height=650;item.concat_assets=[];item.concat_order=[];item.concat_settings={ratio:'16:9',resolution:'720P',fps:30,audio:'keep'}}
     if(kind==='video_generator'){item.height=350;item.video_assets=[];item.video_settings={model:'minimax-h3-int8',mode:'reference',ratio:'16:9',resolution:'768P',duration:5,inherit_duration:true,seed:42}}
+    if(kind==='director'){item.height=1050;item.shots=[];item.video_assets=[];item.video_settings={model:'minimax-h3-int8',mode:'reference',ratio:'16:9',resolution:'480P',duration:5,inherit_duration:true,seed:42}}
     if(kind==='storyboard'){item.shots=[];item.active_shot_id=null;item.height=600}
     doc().nodes.push(item);options.render();options.dirty();options.select(item.id);return item;
   }
@@ -31,7 +33,9 @@ window.CanvasWorkflow={create(options){
     const a=doc().nodes.find(n=>n.id===source),b=doc().nodes.find(n=>n.id===target);
     if(a?.kind==='audio'||b?.kind==='audio'){notice('音频连接尚未接入当前工作流，请先使用视频片段拼接。');return}
     if(b?.kind==='spatial'){notice('空间预演请在三维工作室编辑；右侧输出可连接白模转成片节点。');return}
-    if(!a||!b||!['note','style','storyboard','image','image_generator','video_generator','video_concat','video','spatial','motion_finish'].includes(b.kind)||!['note','style','storyboard','image','image_generator','video_generator','video_concat','video','spatial','motion_finish'].includes(a.kind)){notice('图片工作流支持文字、画风、图片与图片生成节点');return}
+    if(!a||!b||!['director','note','style','storyboard','image','image_generator','video_generator','video_concat','video','spatial','motion_finish'].includes(b.kind)||!['director','note','style','storyboard','image','image_generator','video_generator','video_concat','video','spatial','motion_finish'].includes(a.kind)){notice('图片工作流支持文字、画风、图片与图片生成节点');return}
+    if(a.kind==='director'){notice('请在导演工作台将选中结果送到片段拼接');return}
+    if(b.kind==='director'&&!['note','style','storyboard','image','image_generator'].includes(a.kind)){notice('导演台接收分镜、文字、画风和图片');return}
     if(a.kind==='spatial'&&b.kind!=='motion_finish'||a.kind==='motion_finish'&&b.kind!=='video_concat'||b.kind==='motion_finish'&&!['spatial','note','style','image','image_generator'].includes(a.kind)){notice('白模转成片接收空间预演、文字和参考图；输出连接片段拼接');return}
     if(['video','video_generator','video_concat'].includes(a.kind)&&b.kind!=='video_concat'){notice('视频输出只能连接片段拼接节点');return}
     if(b.kind==='video_concat'&&!['video','video_generator','video_concat','motion_finish'].includes(a.kind)){notice('片段拼接只接收视频');return}
@@ -60,7 +64,7 @@ window.CanvasWorkflow={create(options){
     card.dataset.kind=item.kind;
     card.addEventListener('pointermove',e=>{const r=card.getBoundingClientRect(),margin=16*doc().zoom;card.classList.toggle('port-hover-input',e.clientX-r.left<margin);card.classList.toggle('port-hover-output',r.right-e.clientX<margin)});card.addEventListener('pointerleave',()=>card.classList.remove('port-hover-input','port-hover-output'));
     const title=card.querySelector('.canvas-node-header>span');if(title)title.textContent=item.kind==='video_generator'?video.title(item.id):labels[item.kind]||title.textContent;
-    if(['note','style','storyboard','image','image_generator','video_generator','video_concat','video','spatial','motion_finish','audio'].includes(item.kind)){port(card,item,false);port(card,item,true)}
+    if(['director','note','style','storyboard','image','image_generator','video_generator','video_concat','video','spatial','motion_finish','audio'].includes(item.kind)){if(item.kind!=='director')port(card,item,false);port(card,item,true)}
     if(item.kind==='storyboard'){installShotPorts(card,item);if(window.ResizeObserver){const observer=new ResizeObserver(()=>{positionShotPorts(card);draw()});for(const element of card.querySelectorAll('.storyboard-instructions,.storyboard-table,.storyboard-table-wrap'))observer.observe(element);storyboardObservers.set(card,observer)}card.addEventListener('pointerup',()=>{positionShotPorts(card);draw()});card.addEventListener('storyboard:rows',()=>{installShotPorts(card,item);draw()});card.addEventListener('canvas:geometry',()=>{positionShotPorts(card);draw()});card.querySelector('.storyboard-table-wrap')?.addEventListener('scroll',()=>{positionShotPorts(card);draw()})}
     if(item.kind==='image_generator')queueMicrotask(()=>refreshNode(item));
   }
@@ -76,7 +80,7 @@ window.CanvasWorkflow={create(options){
   function insertOnEdge(id,kind,point){
     const index=doc().edges.findIndex(e=>e.id===id);if(index<0){closeWireMenu();return}
     if(doc().nodes.length>=100||doc().edges.length>=200){notice('节点或连线数量已达上限');closeWireMenu();return}
-    const edge=doc().edges[index],item={id:uid(),kind,x:Math.max(-1000000,Math.min(1000000,point.x-150)),y:Math.max(-1000000,Math.min(1000000,point.y-70)),width:kind==='motion_finish'?460:kind==='video_concat'?520:kind==='video_generator'?520:kind==='storyboard'?1000:kind==='image_generator'?380:300,text:'',resource:null};
+    const edge=doc().edges[index],item={id:uid(),kind,x:Math.max(-1000000,Math.min(1000000,point.x-150)),y:Math.max(-1000000,Math.min(1000000,point.y-70)),width:kind==='director'?1200:kind==='motion_finish'?460:kind==='video_concat'?520:kind==='video_generator'?520:kind==='storyboard'?1000:kind==='image_generator'?380:300,text:'',resource:null};
     if(kind==='image_generator')item.settings={model:'qwen-image',ratio:'16:9',resolution:'720P',seed:42};
     options.remember();doc().nodes.push(item);doc().edges.splice(index,1,{id:uid(),source:edge.source,target:item.id},{id:uid(),source:item.id,target:edge.target,...(edge.target_shot_id?{target_shot_id:edge.target_shot_id}:{})});closeWireMenu();pending=null;options.render();options.select(item.id);options.dirty();
     notice(kind==='image_generator'?'已插入图片生成节点。先生成此节点，再运行下游节点。':'已插入节点并衔接前后输入；可继续填写内容。');
@@ -90,7 +94,7 @@ window.CanvasWorkflow={create(options){
     wireMenu.onkeydown=e=>{const list=[...wireMenu.querySelectorAll('button')],index=list.indexOf(document.activeElement);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();list[(index+(e.key==='ArrowDown'?1:-1)+list.length)%list.length].focus()}if(e.key==='Escape'){e.preventDefault();closeWireMenu()}e.stopPropagation()};
   }
   function draw(){
-    video.sync();
+    video.sync();director.sync();
     for(const [card,observer] of storyboardObservers)if(!card.isConnected){observer.disconnect();storyboardObservers.delete(card)}
     const plane=options.plane;let svg=plane.querySelector('.workflow-edges');
     if(!svg){svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('class','workflow-edges');svg.setAttribute('width','1');svg.setAttribute('height','1');plane.prepend(svg)}
@@ -129,6 +133,7 @@ window.CanvasWorkflow={create(options){
   window.addEventListener('resize',closeWireMenu);window.addEventListener('wheel',closeWireMenu,{passive:true});
   function field(label,control){const wrap=node('label','workflow-field',label);wrap.append(control);return wrap}
   function renderNode(card,item){
+    if(item.kind==='director'){director.render(card,item);return}
     if(item.kind==='motion_finish'){motion.render(card,item);return}
     if(item.kind==='spatial'){CanvasSpatial.render(card,item,options);return}
     if(item.kind==='storyboard'){CanvasStoryboard.render(card,item,{...options,createVideo});return}
@@ -207,7 +212,7 @@ window.CanvasWorkflow={create(options){
     doc().edges??=[];
     try{models=(await videoApi('/models')).models.filter(m=>m.kind==='image')}catch(e){notice('图片模型列表暂不可用，生成时将再次检查服务')}
     try{const result=await api('/canvases/'+options.cid()+'/image-runs');for(const r of result.items)runs.set(r.id,r);for(const item of doc().nodes.filter(n=>n.kind==='image_generator')){const latest=[...runs.values()].find(r=>r.node_id===item.id);if(!item.run_id&&latest){item.run_id=latest.id;options.dirty()}if(item.run_id&&runs.has(item.run_id))await updateRun(runs.get(item.run_id))}}catch(e){notice(e.message)}
-    await video.loaded();await concat.loaded();await motion.loaded();options.render();renderTasks();if([...runs.values()].some(r=>['queued','running'].includes(r.state)))poll=setTimeout(pollRuns,1500);
+    await video.loaded();await concat.loaded();await motion.loaded();await director.loaded();options.render();renderTasks();if([...runs.values()].some(r=>['queued','running'].includes(r.state)))poll=setTimeout(pollRuns,1500);
   }
   document.querySelectorAll('[data-workflow-tab]').forEach(b=>b.onclick=()=>showPanel(b.dataset.workflowTab));$('closeWorkflowPanel').onclick=()=>$('workflowPanel').hidden=true;
   document.querySelectorAll('[data-add-node]').forEach(b=>b.onclick=()=>{try{const p=options.center();addNode(b.dataset.addNode,{x:p.x-(b.dataset.addNode==='storyboard'?500:160),y:p.y-100})}catch(e){notice(e.message)}});

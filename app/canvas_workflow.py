@@ -38,6 +38,9 @@ def validate_graph(nodes,edges):
             if target.kind!='storyboard' or edge.target_shot_id not in {s.id for s in target.shots}:raise ValueError('镜头连接点不存在')
             if by_id[edge.source].kind not in ('note','style','image','image_generator'):raise ValueError('镜头参考支持文字、画风或图片节点')
         source_kind=by_id[edge.source].kind;target_kind=by_id[edge.target].kind
+        if target_kind=='director':
+            if source_kind not in ('note','style','storyboard','image','image_generator') or edge.source_shot_id or edge.target_shot_id:raise ValueError('导演台接收完整分镜脚本、文字、画风与图片')
+            degree[edge.target]+=1;children[edge.source].append(edge.target);continue
         if source_kind=='spatial' or target_kind=='motion_finish' or source_kind=='motion_finish':
             allowed=(source_kind=='spatial' and target_kind=='motion_finish') or (target_kind=='motion_finish' and source_kind in ('note','style','image','image_generator')) or (source_kind=='motion_finish' and target_kind=='video_concat')
             if not allowed:raise ValueError('白模转成片接收空间预演、提示词和图片；输出只连接片段拼接')

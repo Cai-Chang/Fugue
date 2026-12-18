@@ -2,7 +2,7 @@
 import hashlib,json,os,sys,time,urllib.request,zipfile
 from pathlib import Path
 root=Path(__file__).resolve().parents[1];models=root/'models/yue2';models.mkdir(parents=True,exist_ok=True)
-headers={'User-Agent':'Fugue-Model-Setup/0.3'}
+headers={'User-Agent':'BLD-Music-Research/0.2'}
 def get_json(url):
     for retry in range(5):
         try:
@@ -39,7 +39,16 @@ def main():
     pinned=models/'download-manifest.json'
     if pinned.exists():manifest=json.loads(pinned.read_text())
     else:
-        manifest=json.loads((root/'config/yue2-models.json').read_text(encoding='utf-8'))
+        commit=get_json('https://api.github.com/repos/multimodal-art-projection/YuE/commits/main')['sha']
+        manifest={'source_commit':commit,'purpose':'user confirmed non-commercial research testing','models':[]}
+        for repo in ['m-a-p/YuE2-3B','m-a-p/YuE2-Vae']:
+            info=get_json('https://huggingface.co/api/models/'+repo+'?blobs=true')
+            files=[]
+            for f in info['siblings']:
+                name=f['rfilename']
+                if name.startswith(('assets/','examples/')) or name.endswith('.whl') or name=='.gitattributes':continue
+                files.append({'name':name,'size':f.get('size'),'sha256':f.get('lfs',{}).get('sha256')})
+            manifest['models'].append({'repo':repo,'revision':info['sha'],'files':files})
         pinned.write_text(json.dumps(manifest,indent=2),encoding='utf-8')
     archive=root/'models/source-archives'/('yue2-'+manifest['source_commit']+'.zip')
     fetch('https://codeload.github.com/multimodal-art-projection/YuE/zip/'+manifest['source_commit'],archive)

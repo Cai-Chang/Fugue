@@ -1,0 +1,18 @@
+{
+  "comfy_root": "/data/bld/director/comfy-full-d01a94788a03",
+  "model_paths": "/data/bld/open-h3-regenerate/model-paths.yaml",
+  "verified": "/data/bld/open-h3-regenerate/MODELS_VERIFIED",
+  "accepted": "/data/bld/open-h3-regenerate/ACCEPTED",
+  "custom_nodes": [
+    "fugue-open-h3",
+    "fugue-h3-upscaler",
+    "fugue-open-h3-delivery"
+  ],
+  "resources": {
+    "lora": "open_h3_regenerate_2k_lora.safetensors",
+    "curve": "sharp_curve_branches.safetensors",
+    "fast_vae": "fast_h3_vae_noncausal_24l.safetensors",
+    "curve_table": "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+    "latent_upscaler": "minimax_h3_latent_upscaler_3d_conv_v1_bf16.safetensors"
+  }
+}

@@ -13,6 +13,8 @@ from .canvas_concat import ConcatSettings
 from .motion_backend import MotionSettings,Binding
 
 def initialize(db):
+    from . import canvas_director
+    canvas_director.initialize(db)
     from . import motion_backend
     motion_backend.initialize(db)
     from . import spatial_backend
@@ -34,12 +36,15 @@ def initialize(db):
 class CanvasNode(BaseModel):
     model_config=ConfigDict(extra='forbid',allow_inf_nan=False)
     id:str=Field(pattern=r'^[a-zA-Z0-9_-]{1,64}$')
-    kind:Literal['note','style','storyboard','image_generator','video_generator','video_concat','spatial','motion_finish','image','video','audio']='note'
+    kind:Literal['director','note','style','storyboard','image_generator','video_generator','video_concat','spatial','motion_finish','image','video','audio']='note'
     x:float=Field(default=0,ge=-1000000,le=1000000)
     y:float=Field(default=0,ge=-1000000,le=1000000)
     width:int=Field(default=300,ge=180,le=1600)
     height:int|None=Field(default=None,ge=120,le=1600)
     text:str=Field(default='',max_length=6000)
+    director_override:bool=False
+    director_state:dict|None=None
+    director_choices:dict[str,str]=Field(default_factory=dict,max_length=12)
     shots:list[Shot]=Field(default_factory=list,max_length=40)
     active_shot_id:str|None=Field(default=None,pattern=r'^[a-zA-Z0-9_-]{1,64}$')
     storyboard_count:int=Field(default=0,ge=0,le=40)
@@ -58,9 +63,16 @@ class CanvasNode(BaseModel):
     resource:str|None=Field(default=None,pattern=r'^(upload|reference|generated|music):[a-f0-9-]{1,64}$')
     @model_validator(mode='after')
     def resource_type(self):
+        if self.director_state is not None:
+            if self.kind!='director':raise ValueError('导演时间轴仅限导演台')
+            from .director_native import validate_state
+            self.director_state=validate_state(self.director_state)
+        if self.kind!='director' and self.director_override:raise ValueError('导演镜头覆盖仅限导演台')
+        if self.kind!='director' and self.director_choices:raise ValueError('导演候选仅限导演台')
+        if any(len(k)>64 or len(v)!=32 or any(c not in '0123456789abcdef' for c in v) for k,v in self.director_choices.items()):raise ValueError('导演候选编号无效')
         if self.kind!='motion_finish' and (self.motion_settings or self.motion_refs or self.motion_control_id):raise ValueError('运动控制参数仅限白模转成片节点')
         if 0<self.storyboard_duration<.5:raise ValueError('单镜时长至少0.5秒')
-        if self.kind!='storyboard' and (self.shots or self.active_shot_id):raise ValueError('只有分镜节点支持镜头表')
+        if self.kind not in ('storyboard','director') and (self.shots or self.active_shot_id):raise ValueError('只有分镜节点支持镜头表')
         if self.kind!='storyboard' and (self.storyboard_count or self.storyboard_duration):raise ValueError('分镜参数仅限分镜节点')
         if len({s.id for s in self.shots})!=len(self.shots):raise ValueError('镜头编号重复')
         if self.active_shot_id and self.active_shot_id not in {s.id for s in self.shots}:raise ValueError('选中的镜头不存在')
@@ -69,7 +81,7 @@ class CanvasNode(BaseModel):
         if self.kind in ('note','style') and self.resource:raise ValueError('文字节点不能隐藏素材引用')
         if self.kind!='image_generator' and self.settings:raise ValueError('图片参数仅限图片生成节点')
         if self.kind not in ('image_generator','video_generator','video_concat') and self.run_id:raise ValueError('生成任务仅限生成节点')
-        if self.kind!='video_generator' and (self.video_settings or self.video_assets):raise ValueError('视频参数仅限视频生成节点')
+        if self.kind not in ('video_generator','director') and (self.video_settings or self.video_assets):raise ValueError('视频参数仅限视频生成节点')
         if self.kind!='video_generator' and self.actual_prompt is not None:raise ValueError('最终视频提示词仅限视频节点')
         if any(a.kind!='image' for a in self.video_assets):raise ValueError('视频参考只能关联图片')
         if self.kind!='video_concat' and (self.concat_settings or self.concat_assets or self.concat_order):raise ValueError('拼接参数仅限拼接节点')
@@ -187,6 +199,9 @@ def router_for(root,db,require_session):
         with db() as con:
             canvas(cid,con);con.execute('DELETE FROM studio_canvas_shares WHERE canvas_id=? AND user_id=?',(cid,uid()));con.execute('DELETE FROM studio_canvases WHERE id=? AND user_id=?',(cid,uid()))
         return {'ok':True}
+    from . import canvas_director,director_ui
+    canvas_director.register(router,root,db,uid,canvas,resolve,public)
+    director_ui.register(router,root,db,uid,canvas,resolve,public)
     from .storyboard import register as register_storyboard
     register_storyboard(router,root,db,uid,canvas)
     from .canvas_video import register as register_video
