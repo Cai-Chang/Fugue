@@ -1,5 +1,5 @@
 """Authenticated video assets and durable, serialized H3 tasks."""
-import asyncio,contextlib,hashlib,json,os,re,secrets,signal,time,uuid
+import asyncio,contextlib,logging,hashlib,json,os,re,secrets,signal,time,uuid
 from pathlib import Path
 from typing import Literal
 from fastapi import APIRouter,Depends,File,HTTPException,UploadFile,Query
@@ -33,6 +33,8 @@ class Reference(BaseModel):
     tag:str=Field(pattern=r'^图[1-9][0-9]?$')
     role:Literal['first','last','reference']='reference'
 class VideoRequest(BaseModel):
+    white_studio:bool=False
+    commerce:Literal['main','scene','poster','ad']|None=None
     kind:Literal['video','image']='video'
     model:Literal['minimax-h3-int8','qwen-image','minimax-h3-image']='minimax-h3-int8'
     prompt:str=Field(min_length=1,max_length=6000)
@@ -65,6 +67,24 @@ def prepare(body,lookup):
         else:value[ref.role]=paths[ref.tag]
     value['workflow']='reference' if value['reference_paths'] else 'first_last'
     return value
+
+def failed_draft(root,row,value):
+    if (row['state']!='failed' or value.get('operation') or value.get('kind')!='video'
+            or value.get('resolution') not in ('1080P','2K') or row['progress']<53):
+        return None
+    path=root/'video'/'jobs'/row['id']/'draft-768p.mp4'
+    return path if path.is_file() and path.stat().st_size>100 else None
+
+
+def generation_error(lines,hd=False):
+    detail=' '.join(lines).lower()
+    if any(term in detail for term in ('outofmemoryerror','out of memory','would exceed allowed memory','batch_size to a large number')):
+        if hd:return '高清处理时显存不足，可重试高清或选择较低分辨率。'
+        return '生成时显存不足，请降低分辨率或缩短视频时长后重试。'
+    if 'no space left on device' in detail:return '服务器存储空间不足，请联系管理员。'
+    if hd:return '高清处理失败，请重试或下载原片。'
+    return '生成失败，请查看服务日志。'
+
 
 def router_for(root,db,require_session):
     from . import accounts
@@ -126,6 +146,8 @@ def router_for(root,db,require_session):
         return {'removed':True,'retained_for_history':used}
     @router.post('/jobs',status_code=202)
     def submit(body:VideoRequest):
+        if body.commerce and (body.commerce=='ad')!=(body.kind=='video'):
+            raise HTTPException(422,'电商模板与生成类型不符')
         if not (image_backend.configured() if body.kind=='image' else configured()):raise HTTPException(503,'所选生成服务尚未配置')
         if body.kind=='video' and body.resolution in HD and not highres_ready():raise HTTPException(503,'Open-H3-Regenerate 权重尚在准备，请稍后重试或选择 768P')
         jid=uuid.uuid4().hex;now=time.time()
@@ -139,11 +161,15 @@ def router_for(root,db,require_session):
         from .asset_center import available
         with db() as con:visible=available(con,'generated',row['id'])
         value=json.loads(row['input'])
+        draft=failed_draft(root,row,value) if visible else None
+        error=row['error']
+        if error and 'batch_size to a large number' in error:error=generation_error([error],bool(draft))
         control={'depth':'H3 深度','pose':'H3 骨骼姿态','lines':'H3 建筑线条','canny':'H3 轮廓边缘','duo':'H3 深度 + 骨骼','camera':'Wan 2.1 相机轨迹'}.get(value.get('mode','depth'),'白模')
-        return {k:row[k] for k in ['id','state','stage','error','created','updated','progress']}|{'kind':value.get('kind','video'),'model_name':(control+' · 控制预览' if value.get('operation')=='motion_controls' else control+' · 成片' if value.get('operation')=='motion_finish' else '空间预演 · Blender' if value.get('operation')=='spatial' else '片段拼接 · FFmpeg' if value.get('operation')=='concat' else 'MiniMax H3 · 导演台' if value.get('operation')=='director' else 'SenseNova-Realita · 数字人' if value.get('operation')=='digital_human' else image_backend.MODELS.get(value['model'],'MiniMax H3 · INT8')),'width':value.get('width'),'height':value.get('height'),'engine':value.get('engine'),'prompt':value['prompt'],'model':value['model'],'ratio':value['ratio'],'resolution':value['resolution'],'duration':value['duration'],'seed':value.get('seed',42),'references':value['references'],'url':'/api/v1/video/jobs/'+row['id']+'/output' if row['state']=='succeeded' and visible else None}
+        return {k:row[k] for k in ['id','state','stage','error','created','updated','progress']}|{'draft_ready':bool(draft),'error':error,'commerce':value.get('commerce'),'kind':value.get('kind','video'),'model_name':(control+' · 控制预览' if value.get('operation')=='motion_controls' else control+' · 成片' if value.get('operation')=='motion_finish' else '空间预演 · Blender' if value.get('operation')=='spatial' else '片段拼接 · FFmpeg' if value.get('operation')=='concat' else 'MiniMax H3 · 导演台' if value.get('operation')=='director' else 'SenseNova-Realita · 数字人' if value.get('operation')=='digital_human' else image_backend.MODELS.get(value['model'],'MiniMax H3 · INT8')),'width':value.get('width'),'height':value.get('height'),'engine':value.get('engine'),'prompt':value['prompt'],'model':value['model'],'ratio':value['ratio'],'resolution':value['resolution'],'duration':value['duration'],'seed':value.get('seed',42),'references':value['references'],'url':'/api/v1/video/jobs/'+row['id']+'/output' if row['state']=='succeeded' and visible else None}
     @router.get('/history')
-    def history(offset:int=Query(0,ge=0),limit:int=Query(24,ge=1,le=60),q:str=Query('',max_length=100),state:Literal['all','succeeded','running','failed','canceled']='all',kind:Literal['all','video','image']='all'):
+    def history(commerce:bool=False,offset:int=Query(0,ge=0),limit:int=Query(24,ge=1,le=60),q:str=Query('',max_length=100),state:Literal['all','succeeded','running','failed','canceled']='all',kind:Literal['all','video','image']='all'):
         where='user_id=?';params=[uid()]
+        if commerce:where+=" AND json_extract(input,'$.commerce') IS NOT NULL"
         if kind!='all':where+=" AND COALESCE(json_extract(input,'$.kind'),'video')=?";params.append(kind)
         if q.strip():
             where+=" AND instr(lower(json_extract(input,'$.prompt')),lower(?))>0";params.append(q.strip())
@@ -177,6 +203,39 @@ def router_for(root,db,require_session):
             for path in created:path.unlink(missing_ok=True)
             raise
         return {'references':result}
+    def draft_for(jid):
+        source=job(jid)
+        from .asset_center import require_available
+        with db() as con:require_available(con,'generated',jid)
+        value=json.loads(source['input'])
+        path=failed_draft(root,source,value)
+        if not path:raise HTTPException(404,'此任务没有可恢复的高清原片')
+        return path,value
+
+    @router.get('/jobs/{jid}/draft')
+    def download_draft(jid:str):
+        path,_=draft_for(jid)
+        return FileResponse(path,media_type='video/mp4',filename='Fugue-'+jid[:8]+'-768P.mp4',headers={'Cache-Control':'private, no-store'})
+
+    @router.post('/jobs/{jid}/resume-hd',status_code=202)
+    def resume_hd(jid:str):
+        path,value=draft_for(jid)
+        if not configured() or not highres_ready():raise HTTPException(503,'高清重生成服务尚未就绪')
+        new=uuid.uuid4().hex;now=time.time()
+        value.update(resume_hd=True,regenerate_of=jid)
+        folder=path.parent.parent/new
+        with db() as con:
+            con.execute('BEGIN IMMEDIATE')
+            if con.execute("SELECT 1 FROM video_jobs WHERE user_id=? AND state IN ('queued','running')",(uid(),)).fetchone():
+                raise HTTPException(409,'已有任务在处理，请等待或取消')
+            folder.mkdir(mode=0o700)
+            try:os.link(path,folder/path.name)
+            except OSError:
+                import shutil
+                shutil.copyfile(path,folder/path.name)
+            con.execute('INSERT INTO video_jobs(id,user_id,state,stage,input,created,updated) VALUES(?,?,?,?,?,?,?)',(new,uid(),'queued','等待继续高清处理',json.dumps(value,ensure_ascii=False),now,now))
+        return {'id':new,'source_id':jid}
+
     @router.post('/jobs/{jid}/regenerate',status_code=202)
     def regenerate(jid:str):
         source=job(jid);value=json.loads(source['input'])
@@ -191,6 +250,7 @@ def router_for(root,db,require_session):
         if source['state'] in ('queued','running'):raise HTTPException(409,'当前版本仍在生成，请等待完成')
         if image:image_backend.dimensions(value['ratio'],value['resolution'])
         elif value['ratio'] not in RATIOS or value['resolution'] not in RESOLUTIONS or not 5<=value['duration']<=15:raise HTTPException(422,'该历史版本的参数当前不受支持')
+        value.pop('resume_hd',None)
         # Guarantee a different seed even if the random draw matches the source.
         seed=(value.get('seed',42)+1+secrets.randbelow(2147483647))%2147483648
         value.update(first=None,last=None,reference_paths=[],seed=seed,regenerate_of=jid)
@@ -275,6 +335,7 @@ async def worker(root,db):
             image=data.get('kind')=='image';cfg=image_backend.config_path() if image else config_path();config=json.loads(cfg.read_text());folder=root/'video'/'jobs'/jid;folder.mkdir(parents=True,exist_ok=True)
             request=folder/'request.json';destination=folder/('image.png' if image else 'video.mp4')
             payload={'prompt':data['compiled_prompt'],'first':data['first'],'last':data['last'],'references':data['reference_paths'],'output':str(destination),'ratio':data['ratio'],'resolution':data['resolution'],'duration':data['duration'],'seed':data['seed']}
+            if data.get('resume_hd'):payload['resume_hd']=True
             if data.get('director_native'):payload.update(director_native=data['director_native'],director_cache=data['director_cache'])
             if image:payload.update(model=data['model'],engine=data['engine'],width=data['width'],height=data['height'])
             request.write_text(json.dumps(payload,ensure_ascii=False));request.chmod(0o600)
@@ -290,7 +351,12 @@ async def worker(root,db):
                         try:event=json.loads(text)
                         except ValueError:continue
                         if not isinstance(event,dict):continue
-                        if event.get('stage'):update(jid,stage=({'loading_model':'加载图片模型','sampling':'生成图片','decoding':'解码图片','encoding':'编码参考图'}.get(event['stage'],STAGES.get(event['stage'], '生成 768P 原片' if event['stage'].startswith('draft_') else {'regen_loading':'加载高清重生成模型','regen_sampling':'Open-H3 高清重生成','regen_encoding':'封装高清视频与原音轨'}.get(event['stage'],'模型正在处理'))) if image else STAGES.get(event['stage'], '生成 768P 原片' if event['stage'].startswith('draft_') else {'regen_loading':'加载高清重生成模型','regen_sampling':'Open-H3 高清重生成','regen_encoding':'封装高清视频与原音轨'}.get(event['stage'],'模型正在处理'))),progress=max(0,min(99,int(event.get('percent') or 0))))
+                        if event.get('stage'):
+                            stage=event['stage']
+                            labels={'regen_loading':'加载高清重生成模型','regen_sampling':'Open-H3 高清重生成','regen_encoding':'封装高清视频与原音轨','regen_first':'高清处理 · 第 1 / 2 段','regen_second':'高清处理 · 第 2 / 2 段'}
+                            if image:labels.update(loading_model='加载图片模型',sampling='生成图片',decoding='解码图片',encoding='编码参考图')
+                            label=labels.get(stage,STAGES.get(stage,'生成 768P 原片' if stage.startswith('draft_') else '模型正在处理'))
+                            update(jid,stage=label,progress=max(0,min(99,int(event.get('percent') or 0))))
                 return tail
             readers=[asyncio.create_task(consume(process.stdout)),asyncio.create_task(consume(process.stderr,True))]
             started=time.monotonic();canceled=False
@@ -305,7 +371,13 @@ async def worker(root,db):
             await process.wait();results=await asyncio.gather(*readers)
             with db() as con:canceled=canceled or bool(con.execute('SELECT cancel FROM video_jobs WHERE id=?',(jid,)).fetchone()['cancel'])
             if canceled:update(jid,state='canceled',stage='已取消')
-            elif process.returncode:raise RuntimeError('生成失败，请查看服务日志。'+(' '+next((line for line in reversed(results[1]) if line.strip()),'')[:300] if results[1] else ''))
+            elif process.returncode:
+                logging.error('Generation failed job=%s exit=%s',jid,process.returncode)
+                if not image and data.get('resolution') in HD and not data.get('operation'):
+                    raise RuntimeError(generation_error(results[1],(folder/'draft-768p.mp4').is_file()))
+                if any('out of memory' in line.lower() or 'batch_size to a large number' in line for line in results[1]):
+                    raise RuntimeError(generation_error(results[1]))
+                raise RuntimeError('生成失败，请查看服务日志。 '+next((line for line in reversed(results[1]) if line.strip()),'')[:300])
             elif not destination.is_file() or destination.stat().st_size<100:raise RuntimeError('H3 未返回有效视频')
             else:
                 if image:
@@ -313,6 +385,9 @@ async def worker(root,db):
                     with Image.open(destination) as generated:
                         generated.load()
                         if generated.format!='PNG' or generated.size!=(data['width'],data['height']):raise RuntimeError('图片输出格式或尺寸不符合所选参数')
+                    if data.get('commerce')=='main' and data.get('white_studio'):
+                        from .product_layout import center_white_product
+                        await asyncio.to_thread(center_white_product,destination)
                 final_stage='生成完成'
                 if data.get('director_native') and (folder/'director-summary.json').is_file():
                     if json.loads((folder/'director-summary.json').read_text()).get('awaiting_confirmation'):final_stage='一采已生成，等待确认精修'

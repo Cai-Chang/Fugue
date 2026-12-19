@@ -49,10 +49,17 @@ def main():
         config_file=Path(os.environ.get('FUGUE_OPEN_H3_CONFIG','/data/bld/open-h3-regenerate/config.json'))
         if not config_file.is_file() or not Path(json.loads(config_file.read_text())['verified']).is_file():raise RuntimeError('高清重生成服务尚未准备完成')
     destination=str(Path(request['output']).with_name('draft-768p.mp4')) if high else request['output']
-    h3.generate_h3_video(prompt=request['prompt'],image_path=request.get('first'),last_image_path=request.get('last'),reference_image_paths=request.get('references',[]),save_path=destination,ratio=request['ratio'],resolution='768P' if high else request['resolution'],duration=request['duration'],seed=request['seed'],progress_callback=(lambda s,p,*a:progress('draft_'+s,int(p*.52))) if high else progress)
+    if high and request.get('resume_hd'):
+        progress('regen_loading',53)
+    else:
+        h3.generate_h3_video(prompt=request['prompt'],image_path=request.get('first'),last_image_path=request.get('last'),reference_image_paths=request.get('references',[]),save_path=destination,ratio=request['ratio'],resolution='768P' if high else request['resolution'],duration=request['duration'],seed=request['seed'],progress_callback=(lambda s,p,*a:progress('draft_'+s,int(p*.52))) if high else progress)
     if high:
         from open_h3_bridge import regenerate
-        regenerate(h3,request,progress)
+        if request['resolution']=='2K' and request['duration']>10:
+            from hd_windows import render_pair
+            render_pair(request,lambda part,report:regenerate(h3,part,report),progress)
+        else:
+            regenerate(h3,request,progress)
     print(json.dumps({'done':True}),flush=True)
 
 if __name__=='__main__':main()

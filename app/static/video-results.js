@@ -9,7 +9,7 @@ window.FugueVideo=(()=>{
   function zoomImage(source){let dialog=document.getElementById('resultImageLightbox');if(!dialog){dialog=node('dialog','reference-lightbox');dialog.id='resultImageLightbox';dialog.setAttribute('aria-label','生成图片放大预览');const heading=node('div','reference-lightbox-heading'),title=node('strong','','生成图片'),close=node('button','','×');close.type='button';close.setAttribute('aria-label','关闭图片预览');close.onclick=()=>dialog.close();heading.append(title,close);dialog.append(heading,node('img'));dialog.addEventListener('click',event=>{if(event.target===dialog){const rect=dialog.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)dialog.close()}});document.body.append(dialog)}const image=dialog.querySelector('img');image.src=source;image.alt='生成图片放大预览';dialog.showModal()}
   function viewer(container,job,actions={}){
     const key=job.id+':'+job.state+':'+(job.url||'');
-    if(container.dataset.renderKey===key){const label=container.querySelector('.result-state');if(label)label.textContent=job.stage+(active(job)&&job.progress?' · '+job.progress+'%':'');const progress=container.querySelector('progress');if(progress){if(job.progress)progress.value=job.progress;else progress.removeAttribute('value')}const rerun=container.querySelector('[data-result-rerun]');if(rerun)rerun.disabled=!!actions.busy;return}
+    if(container.dataset.renderKey===key){const label=container.querySelector('.result-state');if(label)label.textContent=job.stage+(active(job)&&job.progress?' · '+job.progress+'%':'');const progress=container.querySelector('progress');if(progress){if(job.progress)progress.value=job.progress;else progress.removeAttribute('value')}const rerun=container.querySelector('[data-result-rerun]');if(rerun)rerun.disabled=!!actions.busy;const resume=container.querySelector('[data-resume]');if(resume)resume.disabled=!!actions.busy;return}
     container.dataset.renderKey=key;container.replaceChildren();
     const stage=node('p','result-state',job.stage);stage.setAttribute('role','status');
     const media=node('div','result-media');
@@ -19,7 +19,19 @@ window.FugueVideo=(()=>{
     if(job.references?.length)description.append(node('p','result-metadata',job.references.map(ref=>'@'+ref.tag+' '+({first:'首帧',last:'尾帧',reference:'参考图'}[ref.role]||'参考图')).join(' · ')));
     const controls=node('div','result-actions');
     if(job.state==='succeeded'&&!removed(job)){const download=node('a','result-download',job.kind==='image'?'↓ 下载 PNG':'↓ 下载 MP4');download.href='/api/v1/video/jobs/'+job.id+'/output?download=true';controls.append(download)}
-    if(job.state==='succeeded'&&!removed(job)){const publish=node('button','result-secondary result-publish','发布到灵感广场');publish.type='button';publish.onclick=()=>window.FugueGallery?.publish(job);controls.append(publish)}
+    if(window.FugueGallery&&job.state==='succeeded'&&!removed(job)){const publish=node('button','result-secondary result-publish','发布到灵感广场');publish.type='button';publish.onclick=()=>window.FugueGallery?.publish(job);controls.append(publish)}
+    if(job.draft_ready){
+      const download=node('a','result-download','↓ 下载 768P 原片');
+      download.href='/api/v1/video/jobs/'+job.id+'/draft';controls.append(download);
+      const resume=node('button','result-secondary','仅重试高清');
+      resume.type='button';resume.disabled=!!actions.busy;resume.dataset.resume='true';
+      resume.onclick=async()=>{
+        resume.disabled=true;
+        try{const result=await api('/jobs/'+job.id+'/resume-hd',{method:'POST'});location.assign('/video.html?job='+result.id)}
+        catch(e){stage.textContent=e.message;resume.disabled=false}
+      };
+      controls.append(resume);
+    }
     if(actions.restore){const restore=node('button','result-secondary','载入创作参数');restore.type='button';restore.onclick=()=>actions.restore(job);controls.append(restore)}
     if(!active(job)&&actions.regenerate){const rerun=node('button','result-primary','再生成一次');rerun.type='button';rerun.dataset.resultRerun='true';rerun.disabled=!!actions.busy;rerun.title='沿用此版本的描述、图片绑定与参数，换一个随机种子；保留原结果';rerun.onclick=()=>actions.regenerate(job);controls.append(rerun)}
     if(active(job)&&actions.cancel){const cancel=node('button','result-secondary','取消任务');cancel.type='button';cancel.onclick=()=>actions.cancel(job);controls.append(cancel)}
