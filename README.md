@@ -1,14 +1,31 @@
 # 赋格 · Fugue
 
-让想象成为声音，也成为画面。赋格（Fugue）提供独立的音乐创作与视频创作界面，音乐生成支持账号注册、项目管理、歌词生成歌曲和曲谱条件生成；视频页支持通过已有的授权运行环境接入 MiniMax H3 INT8、Qwen Image 与 H3 Image，提供参考图绑定、图片和视频预览下载、独立生成记录及灵感画布。
+赋格（Fugue）把音乐、图片、视频、数字人和电商创作放在同一个工作区。可以从一段歌词、一张商品图或一个故事开始，也可以让创作助手先拟定方案，再逐镜修改和执行。
+
+[快速启动](#先启动工作台) · [创作助手](docs/creative-agent.md) · [视频参数](docs/video-studio.md) · [导演工作台](docs/director-workbench.md)
 
 ![赋格登录页](docs/images/login.png)
+
+<details>
+<summary>查看手机注册页</summary>
+
+<img src="docs/images/register-mobile.png" width="300" alt="赋格手机注册页">
+
+</details>
+
+### 创作助手
+
+从侧栏「创作助手」或视频页的 Agent 进入。选择电商营销、短片导演或画布设计，输入需求或上传参考图。可以使用规则模板，也可以选择 DeepSeek 或兼容的本地模型。确认执行后，助手会按顺序生成所需素材。
+
+![创作助手入口和电商营销需求](docs/images/creative-agent.png)
+
+[蓝色陶瓷杯实例](docs/creative-agent.md)展示如何编辑商品提示词与分镜、将方案送入画布、单独重做镜头，并合成带配音、配乐和字幕的视频。
 
 ### 导演工作台与高清输出
 
 导演工作台直接在无限画布节点内操作，接入原生时间轴、素材参考、段间引导、选段重做、导演包导入导出，以及精修、修脸和视频超分组件，默认中文界面。
 
-视频创作页提供四档分辨率：480P、768P 使用原生 H3；1080P、2K 先生成 768P，再通过 Open-H3-Regenerate 高清重生成并保留原音轨。2K 对应 2560×1440（16:9）；视频 4K 暂不开放。高清重生成需要额外权重和独立运行环境，仓库不包含模型权重、密钥或用户媒体。
+视频创作页提供四档分辨率：480P、768P 使用原生 H3；1080P、2K 先生成 768P，再通过 Open-H3-Regenerate 高清重生成并保留原音轨。2K 对应 2560×1440（16:9）；视频 4K 暂不开放。高清重生成需要额外权重和独立运行环境，仓库不包含模型权重、密钥或账号数据库。
 
 详见[导演工作台使用说明](docs/director-workbench.md)、[导演节点验收](docs/director-native-acceptance-20261216.md)与[高清分辨率接入及验收](docs/open-h3-resolution.md)。
 
@@ -20,7 +37,13 @@
 
 ![赋格视频创作界面](docs/images/video-studio.png)
 
-以上为当前界面的演示截图，使用模拟账号和示例文字，不包含真实用户项目。视频已接入 H3，图片已接入 Qwen Image 与 H3 Image；文本、Agent 目前用于整理创意草稿。详见[视频创作与参数面板](docs/video-studio.md)、[H3 模型接入](docs/video-integration.md)与[图片模型接入](docs/image-integration.md)。
+视频创作支持 MiniMax H3，图片创作支持 Qwen Image 和 H3 Image。可从历史记录载入参数，复用提示词与参考图。详见[视频创作与参数面板](docs/video-studio.md)、[H3 模型接入](docs/video-integration.md)与[图片模型接入](docs/image-integration.md)。
+
+### 数字人
+
+上传人物参考图，选择音频驱动、自动配音或原生音视频生成。可用模式由服务器上的 SenseNova-Realita 推理环境决定。
+
+![数字人视频创作界面](docs/images/digital-human.png)
 
 ### 灵感画境与创作入口
 
@@ -38,17 +61,21 @@
 
 ### 电商创作
 
-在同一个工作区制作商品主图、场景图、海报和广告视频。
+在同一个工作区制作商品主图、场景图、海报和广告视频。下方截图来自实际工作区，最近创作展示了同一款蓝色陶瓷杯的图片和视频。
 
 ![赋格电商创作工作区](docs/images/commerce.png)
 
 ### 视频预览与生成记录
 
-![本轮视频结果预览](docs/images/video-preview.png)
+![蓝色陶瓷杯视频预览](docs/images/video-preview.png)
 
 ![独立视频生成记录](docs/images/video-history.png)
 
-预览和历史页使用演示记录，画面取自下方古巷样片。
+### 我的资产
+
+按音乐、视频或图片浏览和下载生成的作品。删除后可在回收站恢复或永久删除。
+
+![蓝色陶瓷杯广告的成片、分镜、详情长图和商品图](docs/images/assets.png)
 
 ## 当前功能
 
@@ -64,12 +91,12 @@
 - **视频结果与历史**：输入框下方切换本轮最近5个版本；预览、下载、载入参数、换随机种子重新生成；独立记录页提供搜索、状态筛选与分页。
 - **图片生成**：Qwen Image 2512 / Edit 2511 与 MiniMax H3 Image BF16，支持 `@图N` 参考绑定、逐模型画质档位、PNG预览下载与独立图片记录。H3 Image 当前采用 LCM 采样器。
 - **灵感工作区**：可保存的自由画布、便签和媒体卡片、素材空间、最近编辑及创作锦囊提示词模板。
-- **创意草稿**：视频、图片、文本、Agent 四种类型，按账号保存浏览器本地草稿；已上传图片的素材绑定随草稿保存。
+- **创意草稿**：视频、图片和文本草稿按账号保存在当前浏览器。创作助手的方案和执行状态保存在服务器。
 
 ## 架构
 
 ```text
-浏览器 → FastAPI / Uvicorn → SQLite任务队列 → 后台执行器
+浏览器 → FastAPI / Uvicorn → 创作方案与 SQLite 任务队列 → 后台执行器
                            ├─ ACE-Step本机HTTP服务（默认GPU0）
                            ├─ YuE2独立推理子进程（默认GPU1）
                            └─ H3授权运行环境桥接（与YuE2互斥使用GPU1）

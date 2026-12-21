@@ -165,7 +165,7 @@ def router_for(root,db,require_session):
         error=row['error']
         if error and 'batch_size to a large number' in error:error=generation_error([error],bool(draft))
         control={'depth':'H3 深度','pose':'H3 骨骼姿态','lines':'H3 建筑线条','canny':'H3 轮廓边缘','duo':'H3 深度 + 骨骼','camera':'Wan 2.1 相机轨迹'}.get(value.get('mode','depth'),'白模')
-        return {k:row[k] for k in ['id','state','stage','error','created','updated','progress']}|{'draft_ready':bool(draft),'error':error,'commerce':value.get('commerce'),'kind':value.get('kind','video'),'model_name':(control+' · 控制预览' if value.get('operation')=='motion_controls' else control+' · 成片' if value.get('operation')=='motion_finish' else '空间预演 · Blender' if value.get('operation')=='spatial' else '片段拼接 · FFmpeg' if value.get('operation')=='concat' else 'MiniMax H3 · 导演台' if value.get('operation')=='director' else 'SenseNova-Realita · 数字人' if value.get('operation')=='digital_human' else image_backend.MODELS.get(value['model'],'MiniMax H3 · INT8')),'width':value.get('width'),'height':value.get('height'),'engine':value.get('engine'),'prompt':value['prompt'],'model':value['model'],'ratio':value['ratio'],'resolution':value['resolution'],'duration':value['duration'],'seed':value.get('seed',42),'references':value['references'],'url':'/api/v1/video/jobs/'+row['id']+'/output' if row['state']=='succeeded' and visible else None}
+        return {k:row[k] for k in ['id','state','stage','error','created','updated','progress']}|{'draft_ready':bool(draft),'error':error,'commerce':value.get('commerce'),'kind':value.get('kind','video'),'model_name':('赋格 · 创作助手' if value.get('operation')=='agent_finish' else control+' · 控制预览' if value.get('operation')=='motion_controls' else control+' · 成片' if value.get('operation')=='motion_finish' else '空间预演 · Blender' if value.get('operation')=='spatial' else '片段拼接 · FFmpeg' if value.get('operation')=='concat' else 'MiniMax H3 · 导演台' if value.get('operation')=='director' else 'SenseNova-Realita · 数字人' if value.get('operation')=='digital_human' else image_backend.MODELS.get(value['model'],'MiniMax H3 · INT8')),'width':value.get('width'),'height':value.get('height'),'engine':value.get('engine'),'prompt':value['prompt'],'model':value['model'],'ratio':value['ratio'],'resolution':value['resolution'],'duration':value['duration'],'seed':value.get('seed',42),'references':value['references'],'url':'/api/v1/video/jobs/'+row['id']+'/output' if row['state']=='succeeded' and visible else None}
     @router.get('/history')
     def history(commerce:bool=False,offset:int=Query(0,ge=0),limit:int=Query(24,ge=1,le=60),q:str=Query('',max_length=100),state:Literal['all','succeeded','running','failed','canceled']='all',kind:Literal['all','video','image']='all'):
         where='user_id=?';params=[uid()]
@@ -239,6 +239,7 @@ def router_for(root,db,require_session):
     @router.post('/jobs/{jid}/regenerate',status_code=202)
     def regenerate(jid:str):
         source=job(jid);value=json.loads(source['input'])
+        if value.get('operation')=='agent_finish':raise HTTPException(409,'请在创作助手中重新合成')
         if value.get('operation')=='director':raise HTTPException(409,'请在导演工作台中选中对应镜头重新生成')
         if value.get('operation')=='digital_human':raise HTTPException(409,'请在数字人工作台重新提交，以保持人物和声音输入完整')
         if value.get('operation')=='concat':raise HTTPException(409,'请在片段拼接节点中调整输入并重新提交')
@@ -305,6 +306,8 @@ async def worker(root,db):
         values['updated']=time.time()
         with db() as con:con.execute('UPDATE video_jobs SET '+','.join(k+'=?' for k in values)+' WHERE id=?',(*values.values(),jid))
     while True:
+        from . import creative_agent
+        creative_agent.tick(root,db)
         with db() as con:
             con.execute('BEGIN IMMEDIATE');row=con.execute("SELECT * FROM video_jobs WHERE state='queued' AND NOT EXISTS(SELECT 1 FROM jobs WHERE type='generate_yue2' AND state='running') ORDER BY created LIMIT 1").fetchone()
             if row:con.execute("UPDATE video_jobs SET state='running',stage='准备视频生成',updated=? WHERE id=?",(time.time(),row['id']))
@@ -312,6 +315,10 @@ async def worker(root,db):
         jid=row['id'];process=None
         try:
             data=json.loads(row['input'])
+            if data.get('operation')=='agent_finish':
+                from .agent_finish import execute
+                await execute(root,db,jid,data,update,PROCESSES)
+                continue
             if data.get('operation')=='digital_human':
                 from .digital_human import execute
                 try:await execute(root,db,jid,data,update,PROCESSES)

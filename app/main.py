@@ -211,6 +211,7 @@ async def lifespan(app):
     initialize()
     from . import video_backend
     video_backend.initialize(db)
+    creative_agent.initialize(db)
     from . import studio_workspace
     studio_workspace.initialize(db)
     from . import gallery
@@ -685,4 +686,6 @@ from . import asset_center
 app.include_router(asset_center.router_for(ROOT,db,require_session))
 from . import digital_human
 app.include_router(digital_human.router_for(ROOT,db,require_session))
+from . import creative_agent
+app.include_router(creative_agent.router_for(ROOT,db,require_session))
 app.mount('/',StaticFiles(directory=Path(__file__).parent/'static',html=True),name='web')
